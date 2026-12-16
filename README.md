@@ -44,7 +44,7 @@ curl -fsSL https://raw.githubusercontent.com/MGXARNAB/Boot-Animation-Builder/mai
 Once installed, open the app anytime with:
 
 ```bash
-cd path/to/Boot-Animation-Builder && python3 app.py --app
+cd Boot-Animation-Builder && python3 app.py --app
 ```
 
 ---
