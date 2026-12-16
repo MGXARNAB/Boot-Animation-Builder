@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-Boot Animation Studio — Standalone GitHub Web Installer & System Updater
-========================================================================
+Boot Animation Builder — Standalone GitHub Web Installer & System Updater
+=========================================================================
 Supports Debian, Ubuntu, and Linux Mint (apt-based systems).
-No pre-download required — run this single script to:
-  1. Update & upgrade system packages via apt
-  2. Auto-install all missing system, browser, and Python dependencies
-  3. Download the entire Boot Animation Studio repository directly from GitHub
-  4. Verify everything and launch with `python3 app.py --app`
+No pre-download required — run a single command to:
+  1. Refresh apt package lists (without running a full system upgrade)
+  2. Auto-install only missing system, browser, and Python dependencies
+  3. Download the entire Boot-Animation-Builder repository from GitHub
+  4. Verify everything and auto-launch with `python3 app.py --app`
 
 License: GNU General Public License v3.0 (GPL-3.0)
 Developer: @mgxarnab | Instagram: @aosp_arnab
@@ -18,7 +18,7 @@ One-Command Setup & Launch:
 Options:
   python3 installer.py --dir ~/Boot-Animation-Builder
   python3 installer.py --repo MGXARNAB/Boot-Animation-Builder --branch main
-  python3 installer.py --skip-upgrade --no-launch
+  python3 installer.py --no-launch
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ import zipfile
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Configuration (Configured for MGXARNAB/Boot-Animation-Builder)
+# Configuration (MGXARNAB/Boot-Animation-Builder)
 # ─────────────────────────────────────────────────────────────────────────────
 
 DEFAULT_GITHUB_REPO = "MGXARNAB/Boot-Animation-Builder"
@@ -114,8 +114,8 @@ def clear_screen() -> None:
 def print_banner() -> None:
     print(f"{CYAN}{BOLD}")
     print("  ╭──────────────────────────────────────────────────────────╮")
-    print("  │    ⚡ BOOT ANIMATION STUDIO — GITHUB WEB INSTALLER       │")
-    print("  │    Auto system updater + full GitHub repo downloader     │")
+    print("  │    ⚡ BOOT ANIMATION BUILDER — GITHUB WEB INSTALLER      │")
+    print("  │    Auto dependency setup + full GitHub repo downloader   │")
     print("  ╰──────────────────────────────────────────────────────────╯")
     print(f"{RESET}")
 
@@ -332,6 +332,7 @@ def build_archive_urls(repo: str, branch: str) -> list[tuple[str, str]]:
         return [
             (f"branch '{clean_branch}'", f"https://github.com/{slug}/archive/refs/heads/{clean_branch}.zip"),
             (f"tag '{clean_branch}'", f"https://github.com/{slug}/archive/refs/tags/{clean_branch}.zip"),
+            ("default branch (API)", f"https://api.github.com/repos/{slug}/zipball"),
         ]
     return [
         ("branch 'main'", f"https://github.com/{slug}/archive/refs/heads/main.zip"),
@@ -345,7 +346,7 @@ def download_file_with_progress(url: str, dest: Path, label: str) -> int:
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "BootAnimationStudio-WebInstaller/2.2",
+            "User-Agent": "BootAnimationBuilder-WebInstaller/2.2",
             "Accept": "application/vnd.github+json, application/zip, */*",
         },
     )
@@ -458,7 +459,7 @@ def extract_github_zip_safely(zip_path: Path, target_dir: Path) -> int:
         if extracted_count == 0:
             raise RuntimeError("No files found inside the downloaded GitHub archive.")
 
-        # Copy verified files from staging into target_dir without deleting user work/ZIPs
+        # Atomically copy verified files into target_dir without deleting user work/ZIPs
         for src_file in stage_dir.rglob("*"):
             if not src_file.is_file():
                 continue
@@ -563,7 +564,7 @@ def verify_all(install_dir: Path) -> bool:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Boot Animation Studio — Standalone GitHub Web Installer & System Updater"
+        description="Boot Animation Builder — Standalone GitHub Web Installer & System Updater"
     )
     parser.add_argument(
         "--repo",
@@ -581,11 +582,6 @@ def parse_args() -> argparse.Namespace:
         help="Target installation directory (default: ./Boot-Animation-Builder or current repo dir)",
     )
     parser.add_argument(
-        "--skip-upgrade",
-        action="store_true",
-        help="Run apt update and install missing packages, but skip full system upgrade",
-    )
-    parser.add_argument(
         "--skip-browser",
         action="store_true",
         help="Do not auto-install Chromium when no Chromium-based browser is found",
@@ -593,13 +589,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--no-launch",
         action="store_true",
-        help="Exit after installation without launching Boot Animation Studio",
-    )
-    parser.add_argument(
-        "-y",
-        "--yes",
-        action="store_true",
-        help="Non-interactive mode (accept default install directory)",
+        help="Exit after installation without launching Boot Animation Builder",
     )
     return parser.parse_args()
 
@@ -615,7 +605,7 @@ def main() -> None:
         if is_termux():
             print(
                 f"  {RED}[!] Termux is not supported yet — running here causes major bugs.{RESET}\n"
-                f"  {DIM}Please run Boot Animation Studio on Debian, Ubuntu, or Linux Mint.{RESET}\n"
+                f"  {DIM}Please run Boot Animation Builder on Debian, Ubuntu, or Linux Mint.{RESET}\n"
             )
             sys.exit(1)
 
@@ -625,12 +615,9 @@ def main() -> None:
             )
             sys.exit(1)
 
-        # Determine installation directory (hands-free default unless --dir is passed)
+        # Hands-free install directory (default ./Boot-Animation-Builder or in-place if already in repo)
         default_dir = resolve_default_install_dir(args.repo)
-        if args.dir.strip():
-            install_dir = Path(args.dir.strip()).expanduser().resolve()
-        else:
-            install_dir = default_dir
+        install_dir = Path(args.dir.strip()).expanduser().resolve() if args.dir.strip() else default_dir
 
         print(f"  {DIM}Detected OS :{RESET} {BOLD}{detect_distro()}{RESET}")
         print(f"  {DIM}GitHub Repo :{RESET} {BOLD}https://github.com/{args.repo}{RESET}")
@@ -657,8 +644,8 @@ def main() -> None:
         sudo_keepalive = SudoKeepAlive(enabled=bool(sudo))
         sudo_keepalive.start()
 
-        # 2. Update & Upgrade System
-        section("Updating System")
+        # 2. Refresh APT Package Lists (No full system upgrade)
+        section("Refreshing Package Lists")
         run_with_spinner(
             sudo + ["dpkg", "--configure", "-a"],
             "Checking dpkg package state",
@@ -668,22 +655,6 @@ def main() -> None:
             sudo + ["apt-get", "update"],
             "Updating apt package lists",
         )
-        if not args.skip_upgrade:
-            run_with_spinner(
-                sudo
-                + [
-                    "apt-get",
-                    "upgrade",
-                    "-y",
-                    "-o",
-                    "Dpkg::Options::=--force-confdef",
-                    "-o",
-                    "Dpkg::Options::=--force-confold",
-                ],
-                "Upgrading system packages",
-            )
-        else:
-            print(f"  {DIM}[SKIP]{RESET} System upgrade skipped (--skip-upgrade)")
 
         # 3. Scan & Auto-Install Missing APT Packages
         section("Scanning Required System Packages")
@@ -758,7 +729,7 @@ def main() -> None:
 
         app_script = install_dir / "app.py"
         if app_script.is_file():
-            print(f"  {CYAN}{BOLD}▸ Launching Boot Animation Studio (--app)...{RESET}\n")
+            print(f"  {CYAN}{BOLD}▸ Launching Boot Animation Builder (--app)...{RESET}\n")
             if sudo_keepalive:
                 sudo_keepalive.stop()
                 sudo_keepalive = None
