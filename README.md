@@ -1,6 +1,6 @@
 # Boot Animation Builder
 
-[![Version](https://img.shields.io/badge/version-2.2.0-7c4dff?style=for-the-badge)](https://github.com/MGXARNAB/Boot-Animation-Builder)
+[![Version](https://img.shields.io/badge/version-2.2.1-7c4dff?style=for-the-badge)](https://github.com/MGXARNAB/Boot-Animation-Builder)
 [![OS](https://img.shields.io/badge/OS-Debian%20%7C%20Ubuntu%20%7C%20Linux%20Mint-4caf50?style=for-the-badge&logo=linux&logoColor=white)](#requirements)
 [![License](https://img.shields.io/badge/License-GPL--3.0-blue?style=for-the-badge)](LICENSE)
 
