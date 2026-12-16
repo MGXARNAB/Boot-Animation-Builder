@@ -22,7 +22,7 @@ A modern **Material 3 Expressive** web studio for building, previewing, and pack
 ## Requirements
 
 - **OS:** Debian, Ubuntu, or Linux Mint (`apt`-based Linux)
-- **Dependencies:** Installed automatically by the one-line installer (Python 3, Flask, Pillow, FFmpeg/FFprobe, ZIP/UnZIP, `xdg-utils`, and Chromium for desktop app mode)
+- **Dependencies:** Installed automatically by the one-line setup script (Python 3, Flask, Pillow, FFmpeg/FFprobe, ZIP/UnZIP, `xdg-utils`, and Chromium for desktop app mode)
 
 > **Warning — Do NOT run in Termux:**
 > The app may include Termux code paths, but completely ignore them and **do not run it in Termux** or the app will be bugged as hell. Termux support will be fixed in a future update.
@@ -31,9 +31,19 @@ A modern **Material 3 Expressive** web studio for building, previewing, and pack
 
 ## How to Use
 
-### One-Command Install & Launch
+### New to Linux? (One-Command Setup)
 
-Run this single command to update your system, install all missing dependencies, download the full repo from GitHub, and launch the studio automatically:
+Don't worry about cloning repos or installing dependencies manually. Open your **Terminal** (on Debian, Ubuntu, or Linux Mint), paste this single command, and press **Enter**:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/MGXARNAB/Boot-Animation-Builder/main/installer.sh | bash
+```
+
+It will automatically install Python 3 (if missing), set up all required dependencies, download Boot Animation Builder, and launch the studio for you.
+
+### Already Have Python 3? (Direct Python Installer)
+
+If Python 3 is already installed on your system, you can run `installer.py` directly:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/MGXARNAB/Boot-Animation-Builder/main/installer.py | python3
@@ -41,7 +51,7 @@ curl -fsSL https://raw.githubusercontent.com/MGXARNAB/Boot-Animation-Builder/mai
 
 ### Run Again Later
 
-Once installed, open the app anytime with:
+Once installed, open the studio anytime with:
 
 ```bash
 cd Boot-Animation-Builder && python3 app.py --app
