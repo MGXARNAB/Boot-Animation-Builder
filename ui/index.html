@@ -1,1 +1,826 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" data-accent="violet" data-amoled="false">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta id="themeColorMeta" name="theme-color" content="#141218" />
+  <title>Boot Animation Studio</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <!-- Top Expressive Command Bar -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+          <path d="M8 5.14v14l11-7-11-7z"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <span class="brand-name">Boot Animation Studio</span>
+        <span class="brand-sub">KernelSU / Magisk Module Builder</span>
+      </div>
+      <span id="engineBadge" class="status-pill">Checking FFmpeg...</span>
+      <span id="modeBadge" class="mode-pill">Video Mode</span>
+    </div>
 
+    <div class="topbar-center">
+      <div id="projectSummary" class="project-pill">Add up to 3 videos or drop a premade bootanimation.zip</div>
+    </div>
+
+    <div class="topbar-right">
+      <!-- Developer Info, License & Disclaimer Modal Trigger -->
+      <button id="aboutBtn" type="button" class="icon-btn tonal-icon" title="About Developer, License & Disclaimer" aria-label="About and Disclaimer">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"/>
+          <path d="M12 16v-4"/>
+          <path d="M12 8h.01"/>
+        </svg>
+      </button>
+
+      <button id="shortcutsBtn" type="button" class="icon-btn" title="Keyboard Shortcuts (?)" aria-label="Keyboard Shortcuts">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="5" width="20" height="14" rx="3"/>
+          <path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M8 13h8"/>
+        </svg>
+      </button>
+
+      <div class="popover-anchor">
+        <button id="paletteBtn" type="button" class="icon-btn" title="Expressive Theme Palette" aria-label="Color theme">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="13.5" cy="6.5" r=".75" fill="currentColor"/>
+            <circle cx="17.5" cy="10.5" r=".75" fill="currentColor"/>
+            <circle cx="8.5" cy="7.5" r=".75" fill="currentColor"/>
+            <circle cx="6.5" cy="12.5" r=".75" fill="currentColor"/>
+            <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.75 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c2.76 0 5-2.24 5-5 0-4.42-4.03-8-9-8z"/>
+          </svg>
+        </button>
+        <div id="paletteMenu" class="popover hidden" role="dialog" aria-label="Expressive Theme Palette">
+          <div class="popover-label">Color Seed</div>
+          <div class="swatch-row">
+            <button type="button" class="swatch active" data-accent="violet" title="Expressive Violet" aria-label="Violet"></button>
+            <button type="button" class="swatch" data-accent="blue" title="Ocean Blue" aria-label="Blue"></button>
+            <button type="button" class="swatch" data-accent="emerald" title="Forest Emerald" aria-label="Emerald"></button>
+            <button type="button" class="swatch" data-accent="rose" title="Berry Rose" aria-label="Rose"></button>
+            <button type="button" class="swatch" data-accent="amber" title="Solar Amber" aria-label="Amber"></button>
+          </div>
+          <label class="popover-switch">
+            <span>AMOLED Pure Black</span>
+            <span class="m3-switch sm">
+              <input id="amoledToggle" type="checkbox" />
+              <span class="sw-track"><span class="sw-thumb"></span></span>
+            </span>
+          </label>
+        </div>
+      </div>
+
+      <button id="themeToggle" type="button" class="icon-btn" title="Toggle Light / Dark" aria-label="Toggle light or dark mode">
+        <svg id="themeIconSun" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="12" cy="12" r="4"/>
+          <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/>
+        </svg>
+        <svg id="themeIconMoon" class="hidden" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+        </svg>
+      </button>
+
+      <button id="buildBtn" type="button" class="primary-cta" disabled title="Ctrl + Enter to build">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+          <polygon points="6 4 20 12 6 20 6 4"/>
+        </svg>
+        <span id="buildBtnLabel">Add Media</span>
+      </button>
+    </div>
+  </header>
+
+  <div id="depBanner" class="alert-banner hidden" role="alert"></div>
+
+  <!-- 3-Pane Material 3 Expressive Desktop Workspace -->
+  <div class="workspace">
+    <!-- LEFT PANE: Selected Media + File Explorer -->
+    <aside class="pane pane-left">
+      <div class="pane-header">
+        <span class="pane-title">Explorer</span>
+        <div class="pane-actions">
+          <button id="upDirBtn" type="button" class="mini-btn" title="Parent folder">↑ Up</button>
+          <button id="refreshScanBtn" type="button" class="mini-btn" title="Rescan folder">↻</button>
+        </div>
+      </div>
+
+      <div class="pane-body">
+        <!-- Always-Visible Selected Media Summary (Disk + Uploaded + Dropped) -->
+        <div id="selectedMediaSection" class="selected-media-card">
+          <div class="section-head">
+            <span class="cat-title">Selected Media</span>
+            <span id="selectedMediaCount" class="count-badge">0</span>
+          </div>
+          <div id="selectedMediaList" class="selected-media-list">
+            <div class="empty-row compact-empty">Nothing selected yet</div>
+          </div>
+        </div>
+
+        <!-- Unified Drag & Drop Zone -->
+        <div id="dropZone" class="drop-zone">
+          <div class="drop-title">Drop Video, Premade bootanimation.zip, or Donor ZIP</div>
+          <div class="drop-actions">
+            <label id="videoUploadLabel" class="tonal-btn xs">
+              <input id="videoUpload" type="file" accept="video/*" hidden />
+              + Video
+            </label>
+            <label class="tonal-btn xs tertiary-tonal">
+              <input id="bootanimUpload" type="file" accept=".zip" hidden />
+              + Premade ZIP
+            </label>
+            <label class="tonal-btn xs">
+              <input id="donorUpload" type="file" accept=".zip" hidden />
+              + Donor
+            </label>
+          </div>
+        </div>
+
+        <!-- Shown when Premade bootanimation.zip locks video inputs -->
+        <div id="explorerLockBanner" class="lock-banner hidden">
+          <div class="lock-text">
+            <strong>Premade ZIP Active</strong>
+            <span>Video selection is locked. Remove it to add videos.</span>
+          </div>
+          <button id="unlockVideosBtn" type="button" class="danger-btn xs">Remove</button>
+        </div>
+
+        <div id="quickDirs" class="chip-strip"></div>
+
+        <div class="path-bar">
+          <input id="scanDirInput" type="text" class="field mono sm" placeholder="Enter folder path..." autocomplete="off" spellcheck="false" />
+          <button id="scanDirBtn" type="button" class="tonal-btn sm">Go</button>
+        </div>
+
+        <div id="subdirStrip" class="subdir-strip hidden"></div>
+
+        <input id="fileFilterInput" type="search" class="field sm" placeholder="Filter folder videos & ZIPs..." autocomplete="off" />
+
+        <!-- Folder Videos List -->
+        <div id="videoSection" class="list-section">
+          <div class="section-head">
+            <span class="cat-title">Folder Videos (Click to Add)</span>
+            <span id="videoCountBadge" class="count-badge">0</span>
+          </div>
+          <div id="videoList" class="file-list">
+            <div class="empty-row">Scanning folder...</div>
+          </div>
+        </div>
+
+        <!-- Premade bootanimation.zip List -->
+        <div id="bootanimSection" class="list-section">
+          <div class="section-head">
+            <span class="cat-title">Premade bootanimation.zip</span>
+            <span id="bootanimCountBadge" class="count-badge">0</span>
+          </div>
+          <div id="bootanimList" class="file-list compact">
+            <div class="empty-row">No bootanimation.zip found here</div>
+          </div>
+        </div>
+
+        <!-- Donor Module ZIP List -->
+        <div id="donorSection" class="list-section">
+          <div class="section-head">
+            <span class="cat-title">Module Template / Donor ZIP</span>
+            <span id="donorCountBadge" class="count-badge">1</span>
+          </div>
+          <div id="donorList" class="file-list compact"></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- CENTER PANE: Source Monitor + Timeline + Build Dock -->
+    <main class="pane pane-center">
+      <section class="stage-section">
+        <div class="stage-toolbar">
+          <div id="videoBadges" class="badge-row">
+            <span class="info-tag muted">No media loaded</span>
+          </div>
+          <div class="stage-actions">
+            <span id="partStageTag" class="pill-badge primary hidden">PART0 • LOOP</span>
+            <button id="openLivePreviewTabBtn" type="button" class="tonal-btn xs">Open Live Preview →</button>
+          </div>
+        </div>
+
+        <!-- Premade Mode Active Strip -->
+        <div id="premadeBanner" class="premade-strip hidden">
+          <div class="premade-strip-info">
+            <span class="pill-badge tertiary">PREMADE ZIP</span>
+            <strong id="premadeNameLabel">bootanimation.zip</strong>
+            <span id="premadeMetaLabel" class="muted-meta"></span>
+          </div>
+          <button id="clearPremadeBtn" type="button" class="danger-btn xs">Remove &amp; Unlock Videos</button>
+        </div>
+
+        <!-- Clean Source Video / Frame Monitor -->
+        <div id="monitorWrap" class="monitor-wrap">
+          <div id="stageEmpty" class="stage-empty">
+            <div class="empty-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="16" rx="3"/>
+                <polygon points="10 9 15 12 10 15 10 9" fill="currentColor" stroke="none"/>
+              </svg>
+            </div>
+            <h3>Build Your Boot Animation</h3>
+            <p>Add up to 3 videos (Intro, Video, Loop) to scrub &amp; trim here and preview inside a cutout device on the right, or drop a premade <code>bootanimation.zip</code>.</p>
+            <div class="empty-actions">
+              <label class="primary-cta sm">
+                <input id="emptyVideoUpload" type="file" accept="video/*" hidden />
+                + Select Video
+              </label>
+              <label class="tonal-btn sm">
+                <input id="emptyBootanimUpload" type="file" accept=".zip" hidden />
+                + Load Premade ZIP
+              </label>
+            </div>
+          </div>
+
+          <div id="sourceMonitor" class="source-monitor hidden">
+            <video id="videoPreview" playsinline preload="metadata"></video>
+            <img id="thumbFallback" class="hidden" alt="Source preview frame" />
+            <span id="fallbackNotice" class="fallback-tag hidden">Frame preview active</span>
+          </div>
+        </div>
+
+        <!-- Timeline & Transport Bar -->
+        <div id="timelineBar" class="timeline-bar disabled">
+          <div class="timeline-controls">
+            <button id="playPauseBtn" type="button" class="tonal-btn sm" title="Space">▶ Play</button>
+            <button id="playSegBtn" type="button" class="tonal-btn sm" title="Preview trimmed sequence (P)">↻ Preview Boot</button>
+            <button id="useCurrentTimeBtn" type="button" class="tonal-btn sm" title="Set trim start to playhead (I)">⊢ Set Start</button>
+            <span id="activeClipChip" class="clip-chip hidden">No Clip</span>
+            <span id="timeReadout" class="time-readout">0.0s / 0.0s</span>
+          </div>
+          <div id="timelineTrack" class="timeline-track" title="Click or drag to seek">
+            <div id="timelineWindow" class="timeline-window">
+              <div id="timelineIntro" class="timeline-intro hidden"></div>
+            </div>
+            <div id="timelineFill" class="timeline-fill"></div>
+            <div id="timelinePlayhead" class="timeline-playhead"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Bottom Build Console & Verified Output Dock -->
+      <section class="dock-section">
+        <div class="dock-header">
+          <div class="dock-tabs">
+            <button type="button" class="dock-tab active" data-dock-tab="log">Build Console</button>
+            <button type="button" class="dock-tab" data-dock-tab="result">Verified Output</button>
+            <button type="button" class="dock-tab" data-dock-tab="history">History</button>
+          </div>
+          <div class="dock-status">
+            <span id="buildStepLabel" class="step-tag">IDLE</span>
+            <span id="buildStageTitle" class="stage-text">Ready to build</span>
+            <span id="buildElapsedLabel" class="elapsed-tag"></span>
+            <span id="buildPctLabel" class="pct-tag">0%</span>
+            <button id="cancelBuildBtn" type="button" class="danger-btn xs hidden">Cancel</button>
+          </div>
+        </div>
+
+        <div id="progressBarWrap" class="m3-progress">
+          <div id="progressFill" class="m3-progress-fill" style="transform: scaleX(0)"></div>
+        </div>
+
+        <div class="dock-body">
+          <div id="dockPanelLog" class="dock-panel active">
+            <div class="console-bar">
+              <span class="console-hint">Live FFmpeg &amp; Packager Output</span>
+              <div class="console-tools">
+                <button id="copyLogBtn" type="button" class="mini-btn">Copy</button>
+                <button id="clearLogBtn" type="button" class="mini-btn">Clear</button>
+              </div>
+            </div>
+            <div id="logBox" class="log-box">
+              <div class="log-info">› Boot Animation Studio ready. Add up to 3 videos or load a premade bootanimation.zip.</div>
+            </div>
+          </div>
+
+          <div id="dockPanelResult" class="dock-panel">
+            <div id="resultEmpty" class="empty-row">No verified module yet. Click Build Module to generate your flashable ZIP.</div>
+            <div id="resultCard" class="result-card hidden">
+              <div id="resultStats" class="result-grid"></div>
+              <div class="result-actions">
+                <a id="downloadBtn" href="#" class="primary-cta sm">Download Module ZIP</a>
+                <button id="openFolderBtn" type="button" class="tonal-btn sm">Open Folder</button>
+                <button id="copyShaBtn" type="button" class="tonal-btn sm">Copy SHA-256</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="dockPanelHistory" class="dock-panel">
+            <div id="historyList" class="history-list">
+              <div class="empty-row">Completed builds from this session will appear here.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- RIGHT PANE: Render, Module & Dedicated Full-Height Live Preview -->
+    <aside class="pane pane-right">
+      <div class="pane-header">
+        <div class="inspector-tabs">
+          <button type="button" class="ins-tab active" data-inspector-tab="render">Render</button>
+          <button type="button" class="ins-tab" data-inspector-tab="module">Module</button>
+          <button type="button" class="ins-tab" data-inspector-tab="preview">Live Preview</button>
+        </div>
+        <button id="resetSettingsBtn" type="button" class="mini-btn" title="Reset defaults">Reset</button>
+      </div>
+
+      <div id="inspectorBody" class="pane-body">
+        <!-- INSPECTOR TAB 1: SEQUENCE, DESC.TXT & RENDER -->
+        <div id="inspectorPanelRender" class="ins-panel active">
+          <!-- Shown when Premade bootanimation.zip is loaded -->
+          <div id="renderLockedNotice" class="card lock-card hidden">
+            <div class="card-head">
+              <span class="cat-title">Premade Mode Active</span>
+              <span class="pill-badge tertiary">LOCKED</span>
+            </div>
+            <p class="card-note">
+              Your premade <code>bootanimation.zip</code> will be packaged directly into
+              <code>system/product/media/</code> (plus <code>bootanimation-dark.zip</code> if enabled) with zero re-encoding.
+              Video additions and frame rendering controls are disabled until you remove it.
+            </p>
+            <div class="code-card">
+              <div class="row-top">
+                <span class="code-tag">Premade desc.txt</span>
+                <span id="premadeStoredTag" class="meta-pill sm">ZIP_STORED</span>
+              </div>
+              <pre id="premadeDescPreview"></pre>
+            </div>
+            <div class="inline-actions">
+              <button id="goToModuleTabBtn" type="button" class="primary-cta sm">Customize Module</button>
+              <button id="unlockFromInspectorBtn" type="button" class="danger-btn xs">Remove Premade ZIP</button>
+            </div>
+          </div>
+
+          <div id="renderControlsWrap" class="controls-stack">
+            <!-- Card 1: Multi-Clip Sequence Queue (Max 3 Videos) -->
+            <div id="clipQueueCard" class="card">
+              <div class="card-head">
+                <span class="cat-title">Video Sequence (Max 3)</span>
+                <div class="head-right">
+                  <span id="clipCountBadge" class="meta-pill">0 / 3</span>
+                  <button id="clearClipsBtn" type="button" class="mini-btn hidden">Clear All</button>
+                </div>
+              </div>
+
+              <p class="card-hint">Playback auto-orders as <strong>Intro → Video → Loop</strong> (max 1 infinite loop).</p>
+
+              <div id="clipQueueList" class="clip-queue-list">
+                <div class="empty-row">Click any video in Explorer or drop one to add clip #1</div>
+              </div>
+
+              <!-- Fine-Tuning for Currently Selected Clip -->
+              <div id="activeClipEditor" class="sub-card hidden">
+                <div class="row-top">
+                  <span class="cat-title">Clip Settings</span>
+                  <span id="activeClipName" class="meta-pill sm">clip.mp4</span>
+                </div>
+
+                <div class="field-wrap">
+                  <label>Clip Role</label>
+                  <div id="activeClipRoleGroup" class="seg-group" data-group="clipRole">
+                    <button type="button" class="seg-btn" data-value="intro">Intro</button>
+                    <button type="button" class="seg-btn" data-value="video">Video</button>
+                    <button type="button" class="seg-btn active" data-value="loop">Loop</button>
+                  </div>
+                </div>
+
+                <div class="slider-block">
+                  <div class="row-top">
+                    <span class="row-title">Clip Duration</span>
+                    <span class="row-val"><strong id="durationValue">8</strong>s</span>
+                  </div>
+                  <input id="durationRange" type="range" min="1" max="30" value="8" class="m3-slider" />
+                </div>
+
+                <div class="two-col">
+                  <div class="field-wrap">
+                    <label for="startSecInput">Start Offset (s)</label>
+                    <input id="startSecInput" type="number" min="0" step="0.1" value="0" class="field sm" />
+                  </div>
+                  <div class="field-wrap">
+                    <label for="playCountInput">Play Count</label>
+                    <input id="playCountInput" type="number" min="1" max="10" value="1" class="field sm" />
+                  </div>
+                </div>
+
+                <div class="two-col">
+                  <div class="field-wrap">
+                    <label for="pauseFramesInput">Pause After (frames)</label>
+                    <input id="pauseFramesInput" type="number" min="0" max="120" value="0" class="field sm" />
+                  </div>
+                  <div id="customPartTypeWrap" class="field-wrap hidden">
+                    <label>Directive (Custom)</label>
+                    <div id="partTypeGroup" class="seg-group sm" data-group="partType">
+                      <button type="button" class="seg-btn active" data-value="p">p (Fast)</button>
+                      <button type="button" class="seg-btn" data-value="c">c (Full)</button>
+                    </div>
+                  </div>
+                </div>
+
+                <label class="switch-row">
+                  <div class="row-text">
+                    <span class="row-title">Hold Last Frame If Short</span>
+                    <span class="row-sub">Pad clip if shorter than target duration</span>
+                  </div>
+                  <span class="m3-switch">
+                    <input id="padToggle" type="checkbox" />
+                    <span class="sw-track"><span class="sw-thumb"></span></span>
+                  </span>
+                </label>
+
+                <!-- Optional Single-Clip Intro + Loop Split -->
+                <div id="singleSplitWrap" class="sub-block hidden">
+                  <label class="switch-row">
+                    <div class="row-text">
+                      <span class="row-title">Split Into Intro + Loop</span>
+                      <span class="row-sub">Play opening once (part0), loop the rest (part1)</span>
+                    </div>
+                    <span class="m3-switch">
+                      <input id="singleSplitToggle" type="checkbox" />
+                      <span class="sw-track"><span class="sw-thumb"></span></span>
+                    </span>
+                  </label>
+                  <div id="introSplitSliderWrap" class="slider-block hidden">
+                    <div class="row-top">
+                      <span class="row-sub">Intro length (part0)</span>
+                      <span class="row-val"><strong id="introValue">3</strong>s</span>
+                    </div>
+                    <input id="introRange" type="range" min="1" max="7" value="3" class="m3-slider" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Card 2: Fixed desc.txt Template & Live Preview -->
+            <div class="card">
+              <div class="card-head">
+                <span class="cat-title">desc.txt Template</span>
+                <span id="descModeTag" class="meta-pill sm">STANDARD</span>
+              </div>
+
+              <div class="field-wrap">
+                <select id="descTemplateSelect" class="field sm m3-select" aria-label="desc.txt Template">
+                  <option value="standard" selected>Standard (p — Fast Interruptible Boot)</option>
+                  <option value="complete_intro">Complete Intro (c intro + p loop)</option>
+                  <option value="complete_all">Complete Intro &amp; Video (c + c + p)</option>
+                  <option value="custom">Custom Per-Clip Control (p / c)</option>
+                </select>
+              </div>
+              <p id="descTemplateHint" class="card-hint">Interruptible parts (p). Boot completes immediately once Android is ready.</p>
+
+              <div class="code-card">
+                <div class="row-top">
+                  <span class="code-tag">desc.txt (ASCII • LF)</span>
+                  <span id="frameBudgetBadge" class="meta-pill sm">0 frames</span>
+                </div>
+                <pre id="descPreview">720 1600 30
+p 0 0 part0</pre>
+              </div>
+            </div>
+
+            <!-- Card 3: Canvas Resolution, FPS & Frame Encoding -->
+            <div class="card">
+              <div class="card-head">
+                <span class="cat-title">Canvas &amp; Encoding</span>
+                <span id="estSizeBadge" class="meta-pill">~0 MB est.</span>
+              </div>
+
+              <div class="seg-group wrap" data-group="resolution">
+                <button type="button" class="seg-btn active" data-value="720x1600">720×1600</button>
+                <button type="button" class="seg-btn" data-value="1080x2400">1080×2400</button>
+                <button type="button" class="seg-btn" data-value="1080x1920">1080×1920</button>
+                <button type="button" class="seg-btn" data-value="1440x3120">1440×3120</button>
+                <button type="button" class="seg-btn" data-value="custom">Custom</button>
+              </div>
+
+              <div id="customResWrap" class="two-col hidden">
+                <div class="field-wrap">
+                  <label for="widthInput">Width (even)</label>
+                  <input id="widthInput" type="number" min="240" max="2160" step="2" value="720" class="field sm" />
+                </div>
+                <div class="field-wrap">
+                  <label for="heightInput">Height (even)</label>
+                  <input id="heightInput" type="number" min="240" max="3840" step="2" value="1600" class="field sm" />
+                </div>
+              </div>
+
+              <div class="two-col">
+                <div class="field-wrap">
+                  <label for="fpsInput">Frame Rate (FPS)</label>
+                  <input id="fpsInput" type="number" min="15" max="60" value="30" class="field sm" />
+                </div>
+                <div class="field-wrap">
+                  <label>Aspect Scaling</label>
+                  <div class="seg-group sm" data-group="scaleMode">
+                    <button type="button" class="seg-btn active" data-value="crop">Crop</button>
+                    <button type="button" class="seg-btn" data-value="fit">Fit</button>
+                    <button type="button" class="seg-btn" data-value="stretch">Fill</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="seg-group" data-group="format">
+                <button type="button" class="seg-btn active" data-value="png">.PNG Lossless</button>
+                <button type="button" class="seg-btn" data-value="jpg">.JPG Compact</button>
+              </div>
+
+              <div id="pngLevelWrap" class="field-wrap">
+                <label>PNG Compression Speed</label>
+                <div id="pngLevelGroup" class="seg-group" data-group="pngLevel">
+                  <button type="button" class="seg-btn" data-value="fast">Fast</button>
+                  <button type="button" class="seg-btn active" data-value="balanced">Balanced</button>
+                  <button type="button" class="seg-btn" data-value="max">Smallest</button>
+                </div>
+              </div>
+
+              <div id="jpgQualityWrap" class="slider-block hidden">
+                <div class="row-top">
+                  <span class="row-sub">JPG Quality (2 sharpest – 8 smallest)</span>
+                  <span class="row-val">q=<strong id="jpgQualityValue">3</strong></span>
+                </div>
+                <input id="jpgQualityRange" type="range" min="2" max="8" value="3" class="m3-slider" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- INSPECTOR TAB 2: MODULE CUSTOMIZATION & OUTPUT -->
+        <div id="inspectorPanelModule" class="ins-panel">
+          <div class="card">
+            <div class="card-head">
+              <span class="cat-title">Target Partition &amp; Output</span>
+            </div>
+
+            <div class="field-wrap">
+              <label for="mediaDirSelect">Target Media Partition</label>
+              <select id="mediaDirSelect" class="field sm m3-select">
+                <option value="system/product/media" selected>system/product/media (Android 11–17)</option>
+                <option value="system/media">system/media (Legacy / AOSP)</option>
+                <option value="system/system_ext/media">system/system_ext/media</option>
+              </select>
+            </div>
+
+            <label class="switch-row">
+              <div class="row-text">
+                <span class="row-title">Include bootanimation-dark.zip</span>
+                <span class="row-sub">Copies identical animation for dark boot themes</span>
+              </div>
+              <span class="m3-switch">
+                <input id="darkZipToggle" type="checkbox" checked />
+                <span class="sw-track"><span class="sw-thumb"></span></span>
+              </span>
+            </label>
+
+            <div class="field-wrap">
+              <label for="outputDirInput">Output Folder</label>
+              <input id="outputDirInput" type="text" class="field mono sm" autocomplete="off" spellcheck="false" />
+              <div class="inline-actions">
+                <button id="useCwdOutputBtn" type="button" class="mini-btn">Use Browsed Folder</button>
+                <button id="openOutputDirBtn" type="button" class="mini-btn">Open Folder</button>
+              </div>
+            </div>
+
+            <div class="field-wrap">
+              <label for="outputNameInput">Module ZIP Filename</label>
+              <input id="outputNameInput" type="text" class="field sm" value="Custom_BootAnimation_KSU.zip" />
+            </div>
+
+            <label class="switch-row">
+              <div class="row-text">
+                <span class="row-title">Auto-Clean Temp Workspace</span>
+                <span class="row-sub">Remove extracted frames right after verification</span>
+              </div>
+              <span class="m3-switch">
+                <input id="cleanupToggle" type="checkbox" checked />
+                <span class="sw-track"><span class="sw-thumb"></span></span>
+              </span>
+            </label>
+
+            <div class="inline-actions">
+              <button id="cleanUploadsBtn" type="button" class="mini-btn">Clear Uploaded Cache</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <span class="cat-title">module.prop Customization</span>
+              <span class="meta-pill sm">KSU / Magisk</span>
+            </div>
+
+            <div class="two-col">
+              <div class="field-wrap">
+                <label for="propId">Module ID</label>
+                <input id="propId" type="text" class="field sm" value="custom_bootanim" placeholder="e.g. my_bootanim" />
+              </div>
+              <div class="field-wrap">
+                <label for="propAuthor">Author</label>
+                <input id="propAuthor" type="text" class="field sm" value="Custom" placeholder="Your name or handle" />
+              </div>
+            </div>
+
+            <div class="field-wrap">
+              <label for="propName">Module Name</label>
+              <input id="propName" type="text" class="field sm" value="Custom Boot Animation" placeholder="Module display title" />
+            </div>
+
+            <div class="two-col">
+              <div class="field-wrap">
+                <label for="propVersion">Version</label>
+                <input id="propVersion" type="text" class="field sm" value="v1.0" />
+              </div>
+              <div class="field-wrap">
+                <label for="propVersionCode">Version Code</label>
+                <input id="propVersionCode" type="number" min="1" class="field sm" value="1" />
+              </div>
+            </div>
+
+            <div class="field-wrap">
+              <label for="propDesc">Description</label>
+              <input id="propDesc" type="text" class="field sm" value="Custom KernelSU / Magisk boot animation module" />
+            </div>
+
+            <div class="code-card">
+              <div class="row-top">
+                <span class="code-tag">module.prop</span>
+                <span class="meta-pill sm">Clean Template</span>
+              </div>
+              <pre id="modulePropPreview"></pre>
+            </div>
+          </div>
+        </div>
+
+        <!-- INSPECTOR TAB 3: FULL-HEIGHT LIVE DEVICE PREVIEW (DIMENSIONS + CUTOUT) -->
+        <div id="inspectorPanelPreview" class="ins-panel preview-panel">
+          <div class="preview-controls-card">
+            <div class="two-col">
+              <div class="field-wrap">
+                <label for="devicePresetSelect">Dimensions Preset</label>
+                <select id="devicePresetSelect" class="field sm m3-select" aria-label="Device Dimensions Preset">
+                  <option value="hd_waterdrop">720×1600 — Waterdrop</option>
+                  <option value="fhd_punch_center">1080×2400 — Center Punch</option>
+                  <option value="pixel_compact">1080×2424 — Compact</option>
+                  <option value="qhd_ultra">1440×3120 — Ultra</option>
+                  <option value="fhd_punch_left">1080×2400 — Left Punch</option>
+                  <option value="fhd_pill">1080×2412 — Dual Pill</option>
+                  <option value="classic_16_9">1080×1920 — Classic 16:9</option>
+                </select>
+              </div>
+              <div class="field-wrap">
+                <label for="cutoutSelect">Display Cutout</label>
+                <select id="cutoutSelect" class="field sm m3-select" aria-label="Display Cutout">
+                  <option value="waterdrop">Waterdrop</option>
+                  <option value="punch_center">Center Punch</option>
+                  <option value="punch_left">Left Punch</option>
+                  <option value="pill">Dual Pill</option>
+                  <option value="none">No Cutout</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="preview-action-row">
+              <div class="seg-group sm" data-group="previewScaleMode">
+                <button type="button" class="seg-btn active" data-value="crop">Crop</button>
+                <button type="button" class="seg-btn" data-value="fit">Fit</button>
+                <button type="button" class="seg-btn" data-value="stretch">Fill</button>
+              </div>
+              <button id="livePlayBtn" type="button" class="tonal-btn xs" disabled>▶ Play</button>
+            </div>
+          </div>
+
+          <div id="livePreviewStage" class="live-preview-stage">
+            <div id="livePreviewEmpty" class="live-preview-empty">
+              <div class="empty-icon sm" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="6" y="2" width="12" height="20" rx="3"/>
+                  <circle cx="12" cy="5.5" r="0.8" fill="currentColor" stroke="none"/>
+                </svg>
+              </div>
+              <strong>No Animation Loaded</strong>
+              <span>Add a video clip or premade bootanimation.zip to preview it inside the device frame.</span>
+            </div>
+
+            <div id="phoneRig" class="phone-rig hidden">
+              <div id="phoneFrame" class="phone-frame" data-cutout="waterdrop">
+                <span class="hw-btn hw-vol-up" aria-hidden="true"></span>
+                <span class="hw-btn hw-vol-dn" aria-hidden="true"></span>
+                <span class="hw-btn hw-power" aria-hidden="true"></span>
+
+                <div id="phoneScreen" class="phone-screen">
+                  <div id="deviceCutout" class="device-cutout" data-cutout="waterdrop" aria-hidden="true"></div>
+                  <video id="liveVideoPreview" playsinline muted preload="metadata"></video>
+                  <img id="liveThumbFallback" class="hidden" alt="Live device preview frame" />
+                </div>
+              </div>
+              <div id="liveDimTag" class="ruler-tag">720×1600 • CROP • WATERDROP</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Expressive Developer Info, License & Bricked-Device Disclaimer Modal -->
+  <div id="aboutModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="aboutModalTitle">
+    <div class="modal-card about-modal-card">
+      <div class="modal-head">
+        <div>
+          <h3 id="aboutModalTitle">About Boot Animation Studio</h3>
+          <span id="appVersionTag" class="modal-sub">v2.2.0 • Open Source Desktop &amp; Termux Edition</span>
+        </div>
+        <button id="closeAboutBtn" type="button" class="icon-btn" aria-label="Close">✕</button>
+      </div>
+
+      <!-- Developer Profile Showcase -->
+      <div class="dev-hero">
+        <div class="dev-avatar-frame">
+          <img id="devAvatar" src="/api/developer-avatar" alt="mgxarnab developer profile picture" />
+        </div>
+        <div class="dev-details">
+          <div class="dev-name-row">
+            <strong id="devName">mgxarnab</strong>
+            <span id="devHandle" class="pill-badge primary">@mgxarnab</span>
+          </div>
+          <p id="devBio" class="dev-bio">
+            Android custom ROM enthusiast, kernel &amp; root tinkerer, and open-source toolmaker building lightweight, zero-bloatware utilities for the AOSP &amp; KernelSU community.
+          </p>
+          <div class="dev-tags">
+            <a id="devInstagramLink" href="https://instagram.com/aosp_arnab" target="_blank" rel="noopener noreferrer" class="social-tag instagram">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2" y="2" width="20" height="20" rx="5"/>
+                <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/>
+                <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/>
+              </svg>
+              <span>Instagram: <strong id="devInstagramHandle">@aosp_arnab</strong></span>
+            </a>
+
+            <a id="devGithubLink" href="https://github.com/MGXARNAB" target="_blank" rel="noopener noreferrer" class="social-tag">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
+                <path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.15-1.11-1.46-1.11-1.46-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.89 1.52 2.34 1.08 2.91.83.09-.65.35-1.08.63-1.33-2.22-.25-4.56-1.11-4.56-4.95 0-1.09.39-1.99 1.03-2.69-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.56 9.56 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.6 1.03 2.69 0 3.85-2.34 4.7-4.57 4.95.36.31.68.92.68 1.85v2.75c0 .27.18.58.69.48A10 10 0 0 0 12 2z"/>
+              </svg>
+              <span>GitHub: <strong>MGXARNAB</strong></span>
+            </a>
+
+            <a id="licenseLink" href="https://www.gnu.org/licenses/gpl-3.0.en.html" target="_blank" rel="noopener noreferrer" class="social-tag license-tag">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                <path d="m9 12 2 2 4-4"/>
+              </svg>
+              <span>Licensed with <strong id="licenseBadgeText">GNU GPL v3.0</strong></span>
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <!-- License Info Box -->
+      <div class="info-box license-box">
+        <div class="info-box-head">
+          <strong>GNU General Public License v3.0 (GPL-3.0)</strong>
+          <span class="pill-badge secondary">FOSS</span>
+        </div>
+        <p id="licenseSummary">
+          Free and open-source software. You are free to use, study, share, and modify this software under the terms of the GNU GPL v3.0.
+        </p>
+      </div>
+
+      <!-- Bricked Device Disclaimer Box -->
+      <div class="info-box disclaimer-box">
+        <div class="info-box-head">
+          <strong>⚠ Disclaimer — Flash At Your Own Risk</strong>
+          <span class="pill-badge danger">NO WARRANTY</span>
+        </div>
+        <p id="devDisclaimer">
+          Your warranty is now void. I am NOT responsible for bricked devices, bootloops, corrupted partitions, dead SD cards, thermonuclear war, or you getting fired because your alarm app failed. Please make a backup before flashing any KernelSU / Magisk module. YOU are choosing to make these modifications, and if you point the finger at me for messing up your device, I will laugh at you.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Keyboard Shortcuts Modal -->
+  <div id="shortcutsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Keyboard Shortcuts">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Keyboard Shortcuts</h3>
+        <button id="closeShortcutsBtn" type="button" class="icon-btn" aria-label="Close">✕</button>
+      </div>
+      <div class="shortcut-list">
+        <div class="sc-row"><span>Play / Pause preview</span><kbd>Space</kbd></div>
+        <div class="sc-row"><span>Preview boot sequence / loop</span><kbd>P</kbd></div>
+        <div class="sc-row"><span>Set clip trim start to current frame</span><kbd>I</kbd></div>
+        <div class="sc-row"><span>Build module ZIP</span><kbd>Ctrl + Enter</kbd></div>
+        <div class="sc-row"><span>Open About &amp; Disclaimer</span><kbd>Shift + I</kbd></div>
+        <div class="sc-row"><span>Close popovers / modals</span><kbd>Esc</kbd></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="snackbar" class="snackbar" role="status" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
