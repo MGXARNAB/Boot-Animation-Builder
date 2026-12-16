@@ -1,5 +1,5 @@
 /* ---- GitHub repo link for avatars (paste your repo or folder URL below) ---- */
-const AVATAR_REPO = 'PASTE_YOUR_GITHUB_REPO_LINK_HERE';
+const AVATAR_REPO = 'https://github.com/MGXARNAB/Boot-Animation-Builder/tree/main/web-edition';
 const AVATAR_FILES = { avAuthor: 'avatar.png', avPorter: 'avatar2.png' };
 
 const $=i=>document.getElementById(i),ORD={intro:0,video:1,loop:2};
