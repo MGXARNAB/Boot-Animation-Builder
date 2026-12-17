@@ -1,6 +1,6 @@
 # Boot Animation Builder
 
-[![Version](https://img.shields.io/badge/version-2.2.1-7c4dff?style=for-the-badge)](https://github.com/MGXARNAB/Boot-Animation-Builder)
+[![Version](https://img.shields.io/badge/version-2.3.0-7c4dff?style=for-the-badge)](https://github.com/MGXARNAB/Boot-Animation-Builder)
 [![Web App](https://img.shields.io/badge/Web%20App-Launched-0b57d0?style=for-the-badge&logo=googlechrome&logoColor=white)](https://mgxarnab.github.io/Boot-Animation-Builder/web-edition/)
 [![Linux](https://img.shields.io/badge/Linux-Debian%20%7C%20Ubuntu%20%7C%20Mint-4caf50?style=for-the-badge&logo=linux&logoColor=white)](#linux-desktop-edition)
 [![License](https://img.shields.io/badge/License-GPL--3.0-blue?style=for-the-badge)](LICENSE)
@@ -66,16 +66,17 @@ cd Boot-Animation-Builder && python3 app.py --app
 
 ## Changelog
 
-### Web Edition v1.1.0 — Faster Rendering, M3 Expressive Motion & Security Hardening
+### Desktop Edition `v2.3.0` — Desktop Studio & Turbo Backend
+- **3-Pane Desktop Shell:** Full-viewport `100vh` studio workspace (**Media & Sequence**, **Stage & Console**, **Output & Module**) with a dedicated command bar, theme/accent popover, shortcuts modal (`?`), and `<900px` desktop-only gate.
+- **Refined Studio UI:** Dot-grid preview canvas with sculpted hardware bezel, live `Crop / Fit / Fill` scaling preview, interactive timeline scrubber, M3 segmented toggles, and spring motion.
+- **Turbo Backend Engine:** Added Linux `/dev/shm` RAM staging, parallel single-clip FFmpeg chunking, single-pass `ZIP_STORED` packing with CRC reuse and inline SHA-256, and cached open-ZIP frame previews.
+- **Hardened & Clean:** Startup Termux block in `app.py`, stricter `module.prop` ID/versionCode validation, `/LICENSE` route, and fixed intro-split input clamping.
 
-A focused quality-of-life update for **Boot Animation Studio (Web Edition)** that fixes slow rendering, brings real Material 3 Expressive physics to the UI, and tightens up ZIP handling.
-
-- **Way faster frame rendering:** Replaced frame-by-frame seeking with sequential decoding and parallel Web Workers, plus single-decoder reuse and mobile memory caps to fix Android decode and `createImageBitmap` crashes.
-- **Material 3 Expressive animations & physics:** Added damped spring motion across buttons, cards, cutouts, menus, and the credits screen—along with pill-to-squircle press morphing, pointer-origin ink ripples, and a shimmering build progress bar.
-- **Cleaner, accurate preview:** The phone preview now stays pure black, scales videos to their real proportions instead of zooming/filling, and stays black during builds instead of visibly playing in slow motion.
-- **Smarter video vs. ZIP handling:** Uploading videos and a premade `bootanimation.zip` at the same time is now blocked with a clear prompt—donor module ZIPs still work normally alongside videos.
-- **Security hardening:** Added streaming size limits against ZIP decompression bombs, stricter ZIP path and duplicate-entry checks, module ID traversal protection, and a confirmation prompt if a donor ZIP contains risky root shell commands.
-- **Bug fixes:** Fixed resolution presets not saving, mid-build edit glitches, folder explorer race conditions, and the double-pill flicker when switching bottom navigation tabs.
+### Web Edition `v1.1.0` — Faster Rendering, M3 Motion & Hardening
+- **Faster Frame Rendering:** Sequential decoding + parallel Web Workers with single-decoder reuse and mobile memory caps to prevent Android crashes.
+- **M3 Expressive Motion:** Spring physics across UI controls, pill-to-squircle press morphing, ink ripples, and a shimmering build progress bar.
+- **Accurate Preview & Safer Uploads:** Pure-black proportional preview, video vs. premade ZIP mutual-exclusion lock, and donor module support.
+- **Security & Fixes:** Streaming ZIP-bomb limits, duplicate/path checks, risky donor script warnings, and fixes for preset saving and tab flicker.
 
 ---
 
