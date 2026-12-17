@@ -64,6 +64,21 @@ cd Boot-Animation-Builder && python3 app.py --app
 
 ---
 
+## Changelog
+
+### Web Edition v1.1.0 — Faster Rendering, M3 Expressive Motion & Security Hardening
+
+A focused quality-of-life update for **Boot Animation Studio (Web Edition)** that fixes slow rendering, brings real Material 3 Expressive physics to the UI, and tightens up ZIP handling.
+
+- **Way faster frame rendering:** Replaced frame-by-frame seeking with sequential decoding and parallel Web Workers, plus single-decoder reuse and mobile memory caps to fix Android decode and `createImageBitmap` crashes.
+- **Material 3 Expressive animations & physics:** Added damped spring motion across buttons, cards, cutouts, menus, and the credits screen—along with pill-to-squircle press morphing, pointer-origin ink ripples, and a shimmering build progress bar.
+- **Cleaner, accurate preview:** The phone preview now stays pure black, scales videos to their real proportions instead of zooming/filling, and stays black during builds instead of visibly playing in slow motion.
+- **Smarter video vs. ZIP handling:** Uploading videos and a premade `bootanimation.zip` at the same time is now blocked with a clear prompt—donor module ZIPs still work normally alongside videos.
+- **Security hardening:** Added streaming size limits against ZIP decompression bombs, stricter ZIP path and duplicate-entry checks, module ID traversal protection, and a confirmation prompt if a donor ZIP contains risky root shell commands.
+- **Bug fixes:** Fixed resolution presets not saving, mid-build edit glitches, folder explorer race conditions, and the double-pill flicker when switching bottom navigation tabs.
+
+---
+
 ## Disclaimer
 
 > Your warranty is now void. We are NOT responsible for bricked devices, bootloops, corrupted partitions, or dead SD cards. Always make a backup before flashing any KernelSU, Magisk, or APatch module.
