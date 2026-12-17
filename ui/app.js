@@ -1,2358 +1,1166 @@
 (() => {
-  "use strict";
+  'use strict';
 
-  const STORAGE_KEY = "bootanim_studio_prefs_v3";
-  const MAX_LOG_LINES = 400;
-  const MAX_CLIPS = 3;
-  const ROLE_ORDER = { intro: 0, video: 1, loop: 2 };
-
-  const DEFAULT_PRESETS = [
-    { id: "hd_waterdrop", name: "Waterdrop", width: 720, height: 1600, corner_radius_px: 26, cutout: "waterdrop" },
-    { id: "fhd_punch_center", name: "Center Punch", width: 1080, height: 2400, corner_radius_px: 30, cutout: "punch_center" },
-    { id: "pixel_compact", name: "Compact", width: 1080, height: 2424, corner_radius_px: 34, cutout: "punch_center" },
-    { id: "qhd_ultra", name: "Ultra", width: 1440, height: 3120, corner_radius_px: 16, cutout: "punch_center" },
-    { id: "fhd_punch_left", name: "Left Punch", width: 1080, height: 2400, corner_radius_px: 28, cutout: "punch_left" },
-    { id: "fhd_pill", name: "Dual Pill", width: 1080, height: 2412, corner_radius_px: 32, cutout: "pill" },
-    { id: "classic_16_9", name: "Classic 16:9", width: 1080, height: 1920, corner_radius_px: 12, cutout: "none" },
-  ];
-
-  const CUTOUT_LABELS = {
-    waterdrop: "WATERDROP",
-    punch_center: "CENTER PUNCH",
-    punch_left: "LEFT PUNCH",
-    pill: "DUAL PILL",
-    none: "NO CUTOUT",
-  };
-
-  const DESC_HINTS = {
-    standard: "Interruptible parts (p). Boot completes immediately once Android is ready.",
-    complete_intro: "Plays intro completely (c), then interruptible video and loop (p).",
-    complete_all: "Plays intro and main video completely (c), loops final part (p).",
-    custom: "Configure exact p (interruptible) or c (play full) directive per clip.",
-  };
+  const $ = id => document.getElementById(id);
+  const PREF_KEY = 'bas_desktop_v2_prefs';
+  const ORD = { intro: 0, video: 1, loop: 2 };
+  const ALLOWED_THEMES = new Set(['auto', 'dark', 'light', 'amoled']);
+  const ALLOWED_ACCENTS = new Set(['violet', 'blue', 'green', 'rose', 'amber', 'teal']);
+  const FIT_MAP = { crop: 'cover', fit: 'contain', stretch: 'fill' };
+  const IC = n => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 
   const state = {
-    currentDir: "",
-    parentDir: "",
-    allVideos: [],
-    allBootanims: [],
-    allDonors: [],
-
-    // Multi-clip video sequence (max 3) & premade lock
+    cwd: '',
+    parentDir: '',
+    subdirs: [],
+    videos: [],
+    boots: [],
+    donors: [],
     clips: [],
-    activeClipUid: null,
-    premadeBootanim: null,
-    selectedDonor: null,
-
-    // Live device preview config (dimensions + cutout only)
-    devicePresets: DEFAULT_PRESETS,
-    devicePresetId: "hd_waterdrop",
-    cutout: "waterdrop",
-    activeInspectorTab: "render",
-
-    // Canvas & render config
-    width: 720,
-    height: 1600,
-    scaleMode: "crop",
-    format: "png",
-    pngLevel: "balanced",
-    descTemplate: "standard",
-
-    // Playback state
-    sequencePlaying: false,
-    sequenceIdx: 0,
-    usingThumbFallback: false,
+    actId: null,
+    premade: null,
+    donor: null,
+    busy: false,
+    jobId: null,
+    es: null,
+    lastResult: null,
+    history: [],
+    aboutLoaded: false,
+    seqPlaying: false,
+    useThumb: false,
     thumbTimer: null,
     premadePlaying: false,
     premadeTimer: null,
     premadePartIdx: 0,
     premadeFrameIdx: 0,
     premadeErrors: 0,
-
-    // Build & session state
-    activeJobId: null,
-    lastResult: null,
-    history: [],
-    eventSource: null,
-    building: false,
-    buildStartedAt: 0,
+    buildT0: 0,
     elapsedTimer: null,
-    isTermux: false,
-    aboutLoaded: false,
   };
 
-  const $ = (id) => document.getElementById(id);
-  let snackTimer = null;
-
-  /* ─── Utilities ─── */
+  let toastTimer = null;
   function toast(msg) {
-    const el = $("snackbar");
+    const el = $('toast');
     el.textContent = msg;
-    el.classList.add("show");
-    clearTimeout(snackTimer);
-    snackTimer = setTimeout(() => el.classList.remove("show"), 2600);
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2500);
   }
 
-  function makeUid() {
-    return `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
-  }
-
-  function clampEven(val, min, max, fallback) {
-    const n = parseInt(val, 10);
-    if (!Number.isFinite(n)) return fallback;
-    const c = Math.max(min, Math.min(max, n));
-    return c - (c % 2);
-  }
-
-  function syncSliderFill(input) {
-    if (!input) return;
-    const min = parseFloat(input.min) || 0;
-    const max = parseFloat(input.max) || 100;
-    const val = parseFloat(input.value) || 0;
-    const pct = max > min ? ((val - min) / (max - min)) * 100 : 0;
-    input.style.setProperty("--pct", `${Math.max(0, Math.min(100, pct))}%`);
-  }
-
-  function setTimelineProgress(pct) {
-    const clamped = Math.max(0, Math.min(100, Number.isFinite(pct) ? pct : 0));
-    $("timelineFill").style.width = `${clamped}%`;
-    $("timelinePlayhead").style.left = `${clamped}%`;
-  }
-
-  function resetTimelineVisual() {
-    setTimelineProgress(0);
-    $("timelineWindow").style.left = "0%";
-    $("timelineWindow").style.width = "0%";
-    $("timelineIntro").classList.add("hidden");
-  }
-
-  function setSegActive(groupName, value) {
-    const wrap = document.querySelector(`.seg-group[data-group="${groupName}"]`);
-    if (!wrap) return;
-    wrap.querySelectorAll(".seg-btn").forEach((b) => {
-      b.classList.toggle("active", b.dataset.value === value);
-    });
-  }
-
-  function syncScaleModeControls(mode) {
-    state.scaleMode = mode;
-    setSegActive("scaleMode", mode);
-    setSegActive("previewScaleMode", mode);
-  }
-
-  function getOrderedClips() {
-    return [...state.clips]
-      .map((clip, idx) => ({ clip, idx }))
-      .sort((a, b) => {
-        const ra = ROLE_ORDER[a.clip.role] ?? 1;
-        const rb = ROLE_ORDER[b.clip.role] ?? 1;
-        return ra !== rb ? ra - rb : a.idx - b.idx;
-      })
-      .map((entry, partIdx) => ({
-        ...entry.clip,
-        part_name: `part${partIdx}`,
-      }));
-  }
-
-  function getActiveClip() {
-    if (!state.activeClipUid) return null;
-    return state.clips.find((c) => c.uid === state.activeClipUid) || null;
-  }
-
-  function getCurrentPreset() {
-    return (
-      state.devicePresets.find((p) => p.id === state.devicePresetId) ||
-      state.devicePresets[0]
-    );
-  }
-
-  function setPlayButtonState(playing) {
-    const label = playing ? "❚❚ Pause" : "▶ Play";
-    $("playPauseBtn").textContent = label;
-    $("livePlayBtn").textContent = label;
-  }
-
-  /* ─── Preferences Persistence ─── */
-  function savePrefs() {
-    try {
-      const prefs = {
-        width: state.width,
-        height: state.height,
-        devicePresetId: state.devicePresetId,
-        cutout: state.cutout,
-        scaleMode: state.scaleMode,
-        format: state.format,
-        pngLevel: state.pngLevel,
-        descTemplate: state.descTemplate,
-        fps: parseInt($("fpsInput").value, 10) || 30,
-        jpgQuality: parseInt($("jpgQualityRange").value, 10) || 3,
-        mediaDir: $("mediaDirSelect").value,
-        includeDark: $("darkZipToggle").checked,
-        cleanupWork: $("cleanupToggle").checked,
-        outputName: $("outputNameInput").value,
-        propId: $("propId").value,
-        propAuthor: $("propAuthor").value,
-        propName: $("propName").value,
-        propVersion: $("propVersion").value,
-        propVersionCode: $("propVersionCode").value,
-        propDesc: $("propDesc").value,
-      };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
-    } catch {}
-  }
-
-  function restorePrefs() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return;
-      const p = JSON.parse(raw);
-
-      if (p.devicePresetId) state.devicePresetId = p.devicePresetId;
-      if (["waterdrop", "punch_center", "punch_left", "pill", "none"].includes(p.cutout)) {
-        state.cutout = p.cutout;
-      }
-
-      if (p.width && p.height) {
-        state.width = clampEven(p.width, 240, 2160, 720);
-        state.height = clampEven(p.height, 240, 3840, 1600);
-        $("widthInput").value = String(state.width);
-        $("heightInput").value = String(state.height);
-        syncResolutionButtons();
-      }
-      if (["crop", "fit", "stretch"].includes(p.scaleMode)) {
-        syncScaleModeControls(p.scaleMode);
-      }
-      if (["png", "jpg"].includes(p.format)) {
-        state.format = p.format;
-        setSegActive("format", p.format);
-        $("jpgQualityWrap").classList.toggle("hidden", p.format !== "jpg");
-        $("pngLevelWrap").classList.toggle("hidden", p.format !== "png");
-      }
-      if (["fast", "balanced", "max"].includes(p.pngLevel)) {
-        state.pngLevel = p.pngLevel;
-        setSegActive("pngLevel", p.pngLevel);
-      }
-      if (["standard", "complete_intro", "complete_all", "custom"].includes(p.descTemplate)) {
-        state.descTemplate = p.descTemplate;
-        $("descTemplateSelect").value = p.descTemplate;
-      }
-      if (p.fps) $("fpsInput").value = String(Math.max(15, Math.min(60, p.fps)));
-      if (p.jpgQuality) {
-        $("jpgQualityRange").value = String(p.jpgQuality);
-        $("jpgQualityValue").textContent = String(p.jpgQuality);
-      }
-      if (p.mediaDir) $("mediaDirSelect").value = p.mediaDir;
-      if (typeof p.includeDark === "boolean") $("darkZipToggle").checked = p.includeDark;
-      if (typeof p.cleanupWork === "boolean") $("cleanupToggle").checked = p.cleanupWork;
-      if (p.outputName) $("outputNameInput").value = p.outputName;
-      if (p.propId) $("propId").value = p.propId;
-      if (p.propAuthor) $("propAuthor").value = p.propAuthor;
-      if (p.propName) $("propName").value = p.propName;
-      if (p.propVersion) $("propVersion").value = p.propVersion;
-      if (p.propVersionCode) $("propVersionCode").value = p.propVersionCode;
-      if (p.propDesc) $("propDesc").value = p.propDesc;
-    } catch {}
-  }
-
-  function resetDefaults() {
-    localStorage.removeItem(STORAGE_KEY);
-    state.devicePresetId = "hd_waterdrop";
-    state.cutout = "waterdrop";
-    state.width = 720;
-    state.height = 1600;
-    state.format = "png";
-    state.pngLevel = "balanced";
-    state.descTemplate = "standard";
-
-    $("devicePresetSelect").value = "hd_waterdrop";
-    $("cutoutSelect").value = "waterdrop";
-    $("widthInput").value = "720";
-    $("heightInput").value = "1600";
-    $("fpsInput").value = "30";
-    $("jpgQualityRange").value = "3";
-    $("jpgQualityValue").textContent = "3";
-    $("descTemplateSelect").value = "standard";
-    $("mediaDirSelect").value = "system/product/media";
-    $("darkZipToggle").checked = true;
-    $("cleanupToggle").checked = true;
-    $("outputNameInput").value = "Custom_BootAnimation_KSU.zip";
-    $("propId").value = "custom_bootanim";
-    $("propAuthor").value = "Custom";
-    $("propName").value = "Custom Boot Animation";
-    $("propVersion").value = "v1.0";
-    $("propVersionCode").value = "1";
-    $("propDesc").value = "Custom KernelSU / Magisk boot animation module";
-
-    syncResolutionButtons();
-    syncScaleModeControls("crop");
-    setSegActive("format", "png");
-    setSegActive("pngLevel", "balanced");
-    $("jpgQualityWrap").classList.add("hidden");
-    $("pngLevelWrap").classList.remove("hidden");
-
-    applyCutoutToFrame();
-    updateUI();
-    toast("Settings reset to clean defaults");
-  }
-
-  function syncResolutionButtons() {
-    const key = `${state.width}x${state.height}`;
-    const known = ["720x1600", "1080x2400", "1080x1920", "1440x3120"].includes(key);
-    setSegActive("resolution", known ? key : "custom");
-    $("customResWrap").classList.toggle("hidden", known);
-  }
-
-  /* ─── Material 3 Expressive Theme Engine ─── */
-  function syncThemeColor() {
-    const bg = getComputedStyle(document.documentElement).getPropertyValue("--surface").trim();
-    if (bg) $("themeColorMeta").setAttribute("content", bg);
-  }
-
-  function updateThemeIcons(theme) {
-    $("themeIconSun").classList.toggle("hidden", theme === "light");
-    $("themeIconMoon").classList.toggle("hidden", theme === "dark");
-  }
-
-  function initTheme() {
-    const theme = localStorage.getItem("studio_theme") || "dark";
-    const accent = localStorage.getItem("studio_accent") || "violet";
-    const amoled = localStorage.getItem("studio_amoled") === "true";
-
-    const root = document.documentElement;
-    root.dataset.theme = theme;
-    root.dataset.accent = accent;
-    root.dataset.amoled = String(amoled);
-    $("amoledToggle").checked = amoled;
-    updateThemeIcons(theme);
-    syncThemeColor();
-
-    const menu = $("paletteMenu");
-    $("paletteBtn").addEventListener("click", (e) => {
-      e.stopPropagation();
-      menu.classList.toggle("hidden");
-    });
-
-    document.querySelectorAll(".swatch").forEach((sw) => {
-      sw.classList.toggle("active", sw.dataset.accent === accent);
-      sw.addEventListener("click", () => {
-        const next = sw.dataset.accent;
-        root.dataset.accent = next;
-        localStorage.setItem("studio_accent", next);
-        document.querySelectorAll(".swatch").forEach((s) => s.classList.toggle("active", s === sw));
-      });
-    });
-
-    $("amoledToggle").addEventListener("change", (e) => {
-      const on = e.target.checked;
-      root.dataset.amoled = String(on);
-      localStorage.setItem("studio_amoled", String(on));
-      if (on && root.dataset.theme !== "dark") {
-        root.dataset.theme = "dark";
-        localStorage.setItem("studio_theme", "dark");
-        updateThemeIcons("dark");
-      }
-      syncThemeColor();
-    });
-
-    $("themeToggle").addEventListener("click", () => {
-      const next = root.dataset.theme === "dark" ? "light" : "dark";
-      root.dataset.theme = next;
-      localStorage.setItem("studio_theme", next);
-      updateThemeIcons(next);
-      syncThemeColor();
-    });
-  }
-
-  /* ─── Right-Pane Full-Height Live Device Preview (Dimensions + Cutout) ─── */
-  function applyCutoutToFrame() {
-    $("phoneFrame").dataset.cutout = state.cutout;
-    $("deviceCutout").dataset.cutout = state.cutout;
-    $("cutoutSelect").value = state.cutout;
-  }
-
-  function populateDevicePresets(presets) {
-    if (!Array.isArray(presets) || !presets.length) return;
-    state.devicePresets = presets;
-    const sel = $("devicePresetSelect");
-    sel.innerHTML = "";
-    presets.forEach((p) => {
-      const opt = document.createElement("option");
-      opt.value = p.id;
-      opt.textContent = `${p.width}×${p.height} — ${p.name}`;
-      sel.appendChild(opt);
-    });
-    if (!presets.some((p) => p.id === state.devicePresetId)) {
-      state.devicePresetId = presets[0].id;
-    }
-    sel.value = state.devicePresetId;
-  }
-
-  function fitPhoneFrame() {
-    const rig = $("phoneRig");
-    const frame = $("phoneFrame");
-    const screen = $("phoneScreen");
-    const stage = $("livePreviewStage");
-
-    const hasMedia = Boolean(state.premadeBootanim || state.clips.length);
-    $("livePreviewEmpty").classList.toggle("hidden", hasMedia);
-    rig.classList.toggle("hidden", !hasMedia);
-    $("livePlayBtn").disabled = !hasMedia;
-    if (!hasMedia) return;
-
-    const activeW = state.premadeBootanim ? state.premadeBootanim.width : state.width;
-    const activeH = state.premadeBootanim ? state.premadeBootanim.height : state.height;
-    const targetRatio = Math.max(0.25, activeW / Math.max(1, activeH));
-
-    const liveVideo = $("liveVideoPreview");
-    const liveThumb = $("liveThumbFallback");
-    const fitMap = { crop: "cover", fit: "contain", stretch: "fill" };
-    const cssFit = state.premadeBootanim ? "contain" : (fitMap[state.scaleMode] || "cover");
-    liveVideo.style.objectFit = cssFit;
-    liveThumb.style.objectFit = cssFit;
-
-    const cutoutLabel = CUTOUT_LABELS[state.cutout] || state.cutout.toUpperCase();
-    const scaleLabel = state.premadeBootanim ? `${state.premadeBootanim.fps} FPS` : state.scaleMode.toUpperCase();
-    $("liveDimTag").textContent = `${activeW}×${activeH} • ${scaleLabel} • ${cutoutLabel}`;
-
-    // Skip sizing math if Live Preview tab is currently hidden
-    const stageW = stage.clientWidth;
-    const stageH = stage.clientHeight;
-    if (stageW < 40 || stageH < 40) return;
-
-    const bezelChrome = 14; // 7px padding per side
-    const availW = Math.max(110, stageW - 32);
-    const availH = Math.max(150, stageH - 58);
-
-    let screenH = availH - bezelChrome;
-    let screenW = screenH * targetRatio;
-    if (screenW > availW - bezelChrome) {
-      screenW = availW - bezelChrome;
-      screenH = screenW / targetRatio;
-    }
-
-    const boxW = Math.round(screenW + bezelChrome);
-    const boxH = Math.round(screenH + bezelChrome);
-    const preset = getCurrentPreset();
-    const cornerScale = Math.max(0.55, Math.min(1.2, screenW / 230));
-    const screenRad = Math.round((preset.corner_radius_px || 26) * cornerScale);
-
-    frame.style.width = `${boxW}px`;
-    frame.style.height = `${boxH}px`;
-    frame.style.borderRadius = `${screenRad + 7}px`;
-    screen.style.borderRadius = `${screenRad}px`;
-  }
-
-  function setBothMediaSources(videoUrl, thumbUrl, useThumb) {
-    const mainVid = $("videoPreview");
-    const liveVid = $("liveVideoPreview");
-    const mainImg = $("thumbFallback");
-    const liveImg = $("liveThumbFallback");
-
-    if (useThumb) {
-      mainVid.classList.add("hidden");
-      liveVid.classList.add("hidden");
-      mainImg.classList.remove("hidden");
-      liveImg.classList.remove("hidden");
-      if (thumbUrl) {
-        mainImg.src = thumbUrl;
-        liveImg.src = thumbUrl;
-      }
-      return;
-    }
-
-    mainImg.classList.add("hidden");
-    liveImg.classList.add("hidden");
-    mainVid.classList.remove("hidden");
-    liveVid.classList.remove("hidden");
-
-    if (videoUrl) {
-      const resolvedUrl = new URL(videoUrl, window.location.origin).href;
-      if (mainVid.src !== resolvedUrl) {
-        mainVid.src = resolvedUrl;
-        mainVid.load();
-      }
-      if (liveVid.src !== resolvedUrl) {
-        liveVid.src = resolvedUrl;
-        liveVid.load();
-      }
-    }
-  }
-
-  function clearBothMediaElements() {
-    [$("videoPreview"), $("liveVideoPreview")].forEach((v) => {
-      v.pause();
-      v.removeAttribute("src");
-      v.load();
-    });
-    [$("thumbFallback"), $("liveThumbFallback")].forEach((img) => {
-      img.classList.add("hidden");
-      img.removeAttribute("src");
-    });
-  }
-
-  /* ─── Left Pane: Always-Visible Selected Media List ─── */
-  function renderSelectedMedia() {
-    const wrap = $("selectedMediaList");
-    const countBadge = $("selectedMediaCount");
-    wrap.innerHTML = "";
-
-    if (state.premadeBootanim) {
-      const info = state.premadeBootanim;
-      countBadge.textContent = "1";
-      const row = document.createElement("div");
-      row.className = "selected-media-item premade-item";
-      row.innerHTML = `
-        <div class="sel-media-main">
-          <span class="sel-media-name"></span>
-          <span class="sel-media-meta">${info.width}×${info.height} • ${info.fps} FPS • ${info.size_mb} MB</span>
-        </div>
-        <div class="sel-media-actions">
-          <span class="role-pill loop">ZIP</span>
-          <button type="button" class="clip-remove-btn" title="Remove premade ZIP" aria-label="Remove premade ZIP">✕</button>
-        </div>`;
-      row.querySelector(".sel-media-name").textContent = info.name;
-      row.querySelector(".clip-remove-btn").addEventListener("click", (e) => {
-        e.stopPropagation();
-        clearPremadeBootanim();
-      });
-      wrap.appendChild(row);
-      return;
-    }
-
-    const ordered = getOrderedClips();
-    if (!ordered.length) {
-      countBadge.textContent = "0";
-      wrap.innerHTML = `<div class="empty-row compact-empty">Nothing selected yet</div>`;
-      return;
-    }
-
-    countBadge.textContent = `${ordered.length}/${MAX_CLIPS}`;
-    ordered.forEach((clip) => {
-      const row = document.createElement("div");
-      row.className = "selected-media-item" + (clip.uid === state.activeClipUid ? " active" : "");
-      row.innerHTML = `
-        <div class="sel-media-main">
-          <span class="sel-media-name"></span>
-          <span class="sel-media-meta">${clip.part_name} • ${clip.clip_duration}s • ${clip.size_mb} MB</span>
-        </div>
-        <div class="sel-media-actions">
-          <span class="role-pill ${clip.role}">${clip.role}</span>
-          <button type="button" class="clip-remove-btn" title="Remove clip" aria-label="Remove clip">✕</button>
-        </div>`;
-      row.querySelector(".sel-media-name").textContent = clip.name;
-      row.title = clip.path;
-      row.addEventListener("click", (e) => {
-        if (e.target.closest(".clip-remove-btn")) return;
-        selectActiveClip(clip.uid);
-      });
-      row.querySelector(".clip-remove-btn").addEventListener("click", (e) => {
-        e.stopPropagation();
-        removeClip(clip.uid);
-      });
-      wrap.appendChild(row);
-    });
-  }
-
-  /* ─── Premade bootanimation.zip Mode & Strict Video Lock ─── */
-  function stopPremadePlayback() {
-    state.premadePlaying = false;
-    clearTimeout(state.premadeTimer);
-    state.premadeTimer = null;
-  }
-
-  function stepPremadeFrame() {
-    const info = state.premadeBootanim;
-    if (!info || !state.premadePlaying) return;
-
-    const parts = (info.parts || []).filter((p) => p.frame_count > 0);
-    if (!parts.length) {
-      stopPremadePlayback();
-      return;
-    }
-
-    const part = parts[state.premadePartIdx % parts.length];
-    const frameIdx = state.premadeFrameIdx;
-    const url = `/api/bootanim-frame?path=${encodeURIComponent(info.path)}&part=${encodeURIComponent(part.path)}&index=${frameIdx}`;
-
-    const nextTick = () => {
-      if (!state.premadePlaying || !state.premadeBootanim) return;
-      state.premadeFrameIdx += 1;
-      if (state.premadeFrameIdx >= part.frame_count) {
-        state.premadeFrameIdx = 0;
-        if (part.count !== 0 && state.premadePartIdx < parts.length - 1) {
-          state.premadePartIdx += 1;
-        }
-      }
-      const effectiveFps = Math.min(18, Math.max(4, info.fps || 15));
-      state.premadeTimer = setTimeout(stepPremadeFrame, Math.round(1000 / effectiveFps));
-    };
-
-    const preload = new Image();
-    preload.onload = () => {
-      if (!state.premadePlaying || !state.premadeBootanim) return;
-      state.premadeErrors = 0;
-      $("thumbFallback").src = preload.src;
-      $("liveThumbFallback").src = preload.src;
-      $("partStageTag").textContent = `${part.path.toUpperCase()} • ${frameIdx + 1}/${part.frame_count}`;
-      $("partStageTag").classList.remove("hidden");
-      $("timeReadout").textContent = `${part.path} (${frameIdx + 1}/${part.frame_count})`;
-      const pct = ((frameIdx + 1) / Math.max(1, part.frame_count)) * 100;
-      setTimelineProgress(pct);
-      nextTick();
-    };
-    preload.onerror = () => {
-      state.premadeErrors += 1;
-      if (state.premadeErrors >= 3) {
-        stopPremadePlayback();
-        setPlayButtonState(false);
-        $("playSegBtn").classList.remove("active");
-        toast("Stopped preview: failed to load frames from bootanimation.zip");
-        return;
-      }
-      nextTick();
-    };
-    preload.src = url;
-  }
-
-  function applyPremadeBootanim(info) {
-    stopSequencePlayback();
-    stopPremadePlayback();
-    clearBothMediaElements();
-
-    // Enforce strict mutual exclusion: clear video clips and lock video inputs
-    state.clips = [];
-    state.activeClipUid = null;
-    state.premadeBootanim = info;
-    state.premadePartIdx = 0;
-    state.premadeFrameIdx = 0;
-    state.premadeErrors = 0;
-    $("singleSplitToggle").checked = false;
-
-    $("fallbackNotice").classList.add("hidden");
-    $("stageEmpty").classList.add("hidden");
-    $("sourceMonitor").classList.remove("hidden");
-    $("timelineBar").classList.remove("disabled");
-    $("useCurrentTimeBtn").disabled = true;
-
-    const firstPart = (info.parts || []).find((p) => p.frame_count > 0);
-    if (firstPart) {
-      const frameUrl = `/api/bootanim-frame?path=${encodeURIComponent(info.path)}&part=${encodeURIComponent(firstPart.path)}&index=0`;
-      setBothMediaSources(null, frameUrl, true);
-      $("partStageTag").textContent = `${firstPart.path.toUpperCase()} • 1/${firstPart.frame_count}`;
-      $("partStageTag").classList.remove("hidden");
-      $("timeReadout").textContent = `${firstPart.path} (1/${firstPart.frame_count})`;
-    }
-
-    $("premadeNameLabel").textContent = info.name;
-    $("premadeMetaLabel").textContent = `${info.width}×${info.height} • ${info.fps} FPS • ${info.total_frames} frames • ${info.size_mb} MB`;
-    $("premadeDescPreview").textContent = info.desc_txt;
-    $("premadeStoredTag").textContent = info.needs_fix ? "WILL AUTO-FIX TO STORED" : "ZIP_STORED OK";
-
-    $("videoBadges").innerHTML = `
-      <span class="info-tag">PREMADE ZIP</span>
-      <span class="info-tag">${info.width}×${info.height}</span>
-      <span class="info-tag">${info.fps} FPS</span>
-      <span class="info-tag">${info.total_frames} frames</span>
-      <span class="info-tag">${info.size_mb} MB</span>`;
-
-    setPlayButtonState(false);
-    $("activeClipChip").textContent = info.name;
-    $("activeClipChip").classList.remove("hidden");
-    $("timelineWindow").style.left = "0%";
-    $("timelineWindow").style.width = "100%";
-    $("timelineIntro").classList.add("hidden");
-    setTimelineProgress(0);
-
-    renderFilteredLists();
-    updateUI();
-    toast(`Loaded premade ${info.name} — video additions locked`);
-  }
-
-  function clearPremadeBootanim() {
-    if (!state.premadeBootanim) return;
-    stopPremadePlayback();
-    clearBothMediaElements();
-    state.premadeBootanim = null;
-    state.premadeErrors = 0;
-    $("useCurrentTimeBtn").disabled = false;
-    $("partStageTag").classList.add("hidden");
-    $("stageEmpty").classList.remove("hidden");
-    $("sourceMonitor").classList.add("hidden");
-    $("timelineBar").classList.add("disabled");
-    $("activeClipChip").classList.add("hidden");
-    $("videoBadges").innerHTML = `<span class="info-tag muted">No media loaded</span>`;
-    $("timeReadout").textContent = "0.0s / 0.0s";
-    resetTimelineVisual();
-    setPlayButtonState(false);
-    renderFilteredLists();
-    updateUI();
-    toast("Premade ZIP removed — video mode unlocked");
-  }
-
-  /* ─── Multi-Clip Sequence Management (Max 3 Videos) ─── */
-  function chooseDefaultRoleForNewClip() {
-    const hasLoop = state.clips.some((c) => c.role === "loop");
-    const hasIntro = state.clips.some((c) => c.role === "intro");
-    if (!hasLoop) return "loop";
-    if (!hasIntro) return "intro";
-    return "video";
-  }
-
-  function addVideoClip(info) {
-    if (state.premadeBootanim) {
-      toast("Remove the premade bootanimation.zip before adding videos.");
-      return;
-    }
-    if (state.clips.length >= MAX_CLIPS) {
-      toast(`Maximum ${MAX_CLIPS} videos allowed (Intro, Video, Loop). Remove one first.`);
-      return;
-    }
-
-    const defaultDur = info.duration > 0 ? Math.min(30, Math.max(1, Math.round(info.duration))) : 8;
-    const clip = {
-      uid: makeUid(),
-      path: info.path,
-      name: info.name,
-      duration: info.duration || 0,
-      width: info.width || 0,
-      height: info.height || 0,
-      fps: info.fps || 30,
-      codec: info.codec || "unknown",
-      size_mb: info.size_mb || 0,
-      role: chooseDefaultRoleForNewClip(),
-      start_sec: 0,
-      clip_duration: defaultDur,
-      play_count: 1,
-      pause: 0,
-      part_type: "p",
-      pad_short_video: false,
-    };
-
-    state.clips.push(clip);
-    selectActiveClip(clip.uid);
-    toast(`Added "${clip.name}" as ${clip.role.toUpperCase()} (${state.clips.length}/${MAX_CLIPS})`);
-  }
-
-  function removeClip(uid) {
-    stopSequencePlayback();
-    const idx = state.clips.findIndex((c) => c.uid === uid);
-    if (idx === -1) return;
-    state.clips.splice(idx, 1);
-
-    if (!state.clips.length) {
-      state.activeClipUid = null;
-      $("singleSplitToggle").checked = false;
-      clearBothMediaElements();
-      $("stageEmpty").classList.remove("hidden");
-      $("sourceMonitor").classList.add("hidden");
-      $("timelineBar").classList.add("disabled");
-      $("activeClipChip").classList.add("hidden");
-      $("partStageTag").classList.add("hidden");
-      $("videoBadges").innerHTML = `<span class="info-tag muted">No media loaded</span>`;
-      $("timeReadout").textContent = "0.0s / 0.0s";
-      resetTimelineVisual();
-      setPlayButtonState(false);
-    } else if (state.activeClipUid === uid) {
-      selectActiveClip(state.clips[Math.min(idx, state.clips.length - 1)].uid);
-      return;
-    }
-
-    renderFilteredLists();
-    updateUI();
-  }
-
-  function clearAllClips() {
-    stopSequencePlayback();
-    state.clips = [];
-    state.activeClipUid = null;
-    $("singleSplitToggle").checked = false;
-    clearBothMediaElements();
-    $("stageEmpty").classList.remove("hidden");
-    $("sourceMonitor").classList.add("hidden");
-    $("timelineBar").classList.add("disabled");
-    $("activeClipChip").classList.add("hidden");
-    $("partStageTag").classList.add("hidden");
-    $("videoBadges").innerHTML = `<span class="info-tag muted">No media loaded</span>`;
-    $("timeReadout").textContent = "0.0s / 0.0s";
-    resetTimelineVisual();
-    setPlayButtonState(false);
-    renderFilteredLists();
-    updateUI();
-    toast("Cleared video sequence");
-  }
-
-  function selectActiveClip(uid, preservePlayback = false) {
-    const clip = state.clips.find((c) => c.uid === uid);
-    if (!clip) return;
-    if (!preservePlayback) stopSequencePlayback();
-
-    state.activeClipUid = uid;
-    state.usingThumbFallback = false;
-
-    $("stageEmpty").classList.add("hidden");
-    $("sourceMonitor").classList.remove("hidden");
-    $("timelineBar").classList.remove("disabled");
-    $("useCurrentTimeBtn").disabled = false;
-    $("fallbackNotice").classList.add("hidden");
-
-    const targetSrc = `/api/video-preview?path=${encodeURIComponent(clip.path)}`;
-    setBothMediaSources(targetSrc, null, false);
-
-    $("videoBadges").innerHTML = `
-      <span class="info-tag">${clip.width}×${clip.height}</span>
-      <span class="info-tag">${clip.duration}s</span>
-      <span class="info-tag">${clip.fps} FPS</span>
-      <span class="info-tag">${clip.codec}</span>
-      <span class="info-tag">${clip.size_mb} MB</span>`;
-
-    const ordered = getOrderedClips();
-    const orderedMatch = ordered.find((c) => c.uid === clip.uid);
-    const partLabel = orderedMatch ? `${orderedMatch.part_name.toUpperCase()} • ${clip.role.toUpperCase()}` : clip.role.toUpperCase();
-    $("partStageTag").textContent = partLabel;
-    $("partStageTag").classList.remove("hidden");
-    $("activeClipChip").textContent = `${partLabel}: ${clip.name}`;
-    $("activeClipChip").classList.remove("hidden");
-    $("timeReadout").textContent = `0.0s / ${clip.duration.toFixed(1)}s`;
-    setTimelineProgress(0);
-    if (!preservePlayback) setPlayButtonState(false);
-
-    syncActiveClipEditorInputs(clip);
-    updateUI();
-  }
-
-  function syncActiveClipEditorInputs(clip) {
-    if (!clip) {
-      $("activeClipEditor").classList.add("hidden");
-      return;
-    }
-    $("activeClipEditor").classList.remove("hidden");
-    $("activeClipName").textContent = clip.name;
-    setSegActive("clipRole", clip.role);
-    $("durationRange").value = String(clip.clip_duration);
-    $("durationValue").textContent = String(clip.clip_duration);
-    syncSliderFill($("durationRange"));
-
-    $("startSecInput").value = String(clip.start_sec);
-    $("playCountInput").value = String(clip.role === "loop" ? 0 : clip.play_count);
-    $("playCountInput").disabled = clip.role === "loop";
-    $("pauseFramesInput").value = String(clip.pause);
-    setSegActive("partType", clip.part_type);
-    $("padToggle").checked = Boolean(clip.pad_short_video);
-  }
-
-  function renderClipQueue() {
-    const ordered = getOrderedClips();
-    const wrap = $("clipQueueList");
-    $("clipCountBadge").textContent = `${ordered.length} / ${MAX_CLIPS}`;
-    $("clearClipsBtn").classList.toggle("hidden", ordered.length === 0);
-
-    wrap.innerHTML = "";
-    if (!ordered.length) {
-      wrap.innerHTML = `<div class="empty-row">Click any video in Explorer or drop one to add clip #1</div>`;
-      $("activeClipEditor").classList.add("hidden");
-      return;
-    }
-
-    ordered.forEach((clip) => {
-      const item = document.createElement("div");
-      item.className = "clip-item" + (clip.uid === state.activeClipUid ? " active" : "");
-      item.innerHTML = `
-        <div class="clip-item-left">
-          <span class="clip-part-num">${clip.part_name}</span>
-          <div class="clip-item-info">
-            <span class="clip-item-name"></span>
-            <span class="clip-item-sub">${clip.clip_duration}s • start ${clip.start_sec}s</span>
-          </div>
-        </div>
-        <div class="clip-item-right">
-          <span class="role-pill ${clip.role}">${clip.role}</span>
-          <button type="button" class="clip-remove-btn" title="Remove clip" aria-label="Remove clip">✕</button>
-        </div>`;
-      item.querySelector(".clip-item-name").textContent = clip.name;
-
-      item.addEventListener("click", (e) => {
-        if (e.target.closest(".clip-remove-btn")) return;
-        selectActiveClip(clip.uid);
-      });
-      item.querySelector(".clip-remove-btn").addEventListener("click", (e) => {
-        e.stopPropagation();
-        removeClip(clip.uid);
-      });
-      wrap.appendChild(item);
-    });
-  }
-
-  /* ─── Fixed desc.txt Generator & Live UI Sync ─── */
-  function resolvePartDirective(clip, template) {
-    const role = clip.role;
-    const pause = Math.max(0, parseInt(clip.pause, 10) || 0);
-    const count = role === "loop" ? 0 : Math.max(1, parseInt(clip.play_count, 10) || 1);
-
-    let ptype = "p";
-    if (template === "complete_intro") {
-      ptype = role === "intro" ? "c" : "p";
-    } else if (template === "complete_all") {
-      ptype = role === "intro" || role === "video" ? "c" : "p";
-    } else if (template === "custom") {
-      ptype = clip.part_type === "c" ? "c" : "p";
-    }
-    return { ptype, count, pause };
-  }
-
-  function computeDescAndFrames() {
-    const fps = Math.min(60, Math.max(15, parseInt($("fpsInput").value, 10) || 30));
-    const ordered = getOrderedClips();
-
-    if (!ordered.length) {
-      return {
-        desc: `${state.width} ${state.height} ${fps}\np 0 0 part0`,
-        totalFrames: 0,
-        partsSpec: [],
-      };
-    }
-
-    let partsSpec = ordered;
-    const canSplit = ordered.length === 1 && ordered[0].role === "loop" && ordered[0].clip_duration >= 2;
-    const splitOn = canSplit && $("singleSplitToggle").checked;
-    const introSec = splitOn ? Math.min(ordered[0].clip_duration - 1, Math.max(1, parseInt($("introRange").value, 10) || 1)) : 0;
-
-    if (splitOn && introSec > 0) {
-      partsSpec = [
-        { ...ordered[0], role: "intro", part_name: "part0", play_count: 1 },
-        { ...ordered[0], role: "loop", part_name: "part1", play_count: 0 },
-      ];
-    }
-
-    const lines = [`${state.width} ${state.height} ${fps}`];
-    partsSpec.forEach((spec) => {
-      const { ptype, count, pause } = resolvePartDirective(spec, state.descTemplate);
-      lines.push(`${ptype} ${count} ${pause} ${spec.part_name}`);
-    });
-
-    let totalFrames = 0;
-    ordered.forEach((clip) => {
-      const avail = clip.duration > 0 ? Math.max(0.2, clip.duration - clip.start_sec) : clip.clip_duration;
-      const eff = clip.pad_short_video ? clip.clip_duration : Math.min(clip.clip_duration, avail);
-      totalFrames += Math.max(1, Math.round(eff * fps));
-    });
-
-    return {
-      desc: lines.join("\n"),
-      totalFrames,
-      partsSpec,
-      splitIntroSec: introSec,
-    };
-  }
-
-  function updateTimelineVisual() {
-    if (state.premadeBootanim) return;
-    const clip = getActiveClip();
-    if (!clip || !clip.duration) return;
-
-    const total = clip.duration;
-    const start = Math.max(0, Math.min(total, clip.start_sec || 0));
-    const dur = clip.clip_duration || 8;
-    const leftPct = (start / total) * 100;
-    const widthPct = Math.min(100 - leftPct, (dur / total) * 100);
-
-    const win = $("timelineWindow");
-    win.style.left = `${leftPct}%`;
-    win.style.width = `${Math.max(1, widthPct)}%`;
-
-    const showSplit = state.clips.length === 1 && clip.role === "loop" && clip.clip_duration >= 2 && $("singleSplitToggle").checked;
-    const introEl = $("timelineIntro");
-    introEl.classList.toggle("hidden", !showSplit);
-    if (showSplit) {
-      const introSec = parseInt($("introRange").value, 10) || 1;
-      introEl.style.width = `${Math.min(100, (introSec / dur) * 100)}%`;
-    }
-  }
-
-  function updateUI() {
-    const isPremade = Boolean(state.premadeBootanim);
-
-    // Lock / unlock video controls & badges
-    $("explorerLockBanner").classList.toggle("hidden", !isPremade);
-    $("premadeBanner").classList.toggle("hidden", !isPremade);
-    $("renderLockedNotice").classList.toggle("hidden", !isPremade);
-    $("renderControlsWrap").classList.toggle("hidden", isPremade);
-    $("videoSection").classList.toggle("is-locked", isPremade);
-    $("videoUploadLabel").classList.toggle("disabled-label", isPremade);
-    $("videoUpload").disabled = isPremade;
-
-    const previewScaleWrap = document.querySelector('.seg-group[data-group="previewScaleMode"]');
-    if (previewScaleWrap) previewScaleWrap.classList.toggle("is-disabled", isPremade);
-
-    const modeBadge = $("modeBadge");
-    modeBadge.textContent = isPremade ? "Premade ZIP Mode" : "Video Mode";
-    modeBadge.classList.toggle("premade", isPremade);
-
-    // Custom per-clip p/c directive control
-    $("customPartTypeWrap").classList.toggle("hidden", state.descTemplate !== "custom");
-    $("descTemplateHint").textContent = DESC_HINTS[state.descTemplate] || "";
-    $("descModeTag").textContent = state.descTemplate.replace("_", " ").toUpperCase();
-
-    // Single-clip intro+loop split availability
-    const activeClip = getActiveClip();
-    const canSingleSplit =
-      !isPremade &&
-      state.clips.length === 1 &&
-      activeClip &&
-      activeClip.role === "loop" &&
-      activeClip.clip_duration >= 2;
-    $("singleSplitWrap").classList.toggle("hidden", !canSingleSplit);
-    if (canSingleSplit) {
-      const maxIntro = Math.max(1, activeClip.clip_duration - 1);
-      const introRange = $("introRange");
-      introRange.max = String(maxIntro);
-      if (parseInt(introRange.value, 10) > maxIntro) introRange.value = String(maxIntro);
-      $("introValue").textContent = introRange.value;
-      syncSliderFill(introRange);
-      $("introSplitSliderWrap").classList.toggle("hidden", !$("singleSplitToggle").checked);
-    }
-
-    syncSliderFill($("jpgQualityRange"));
-    renderSelectedMedia();
-    renderClipQueue();
-
-    // Live desc.txt + frame count + size estimate
-    const { desc, totalFrames } = computeDescAndFrames();
-    $("descPreview").textContent = desc;
-    $("frameBudgetBadge").textContent = `${totalFrames} frames`;
-
-    const pixels = state.width * state.height;
-    let bpp;
-    if (state.format === "jpg") {
-      const q = parseInt($("jpgQualityRange").value, 10) || 3;
-      bpp = Math.max(0.05, 0.24 - (q - 2) * 0.028);
-    } else {
-      bpp = state.pngLevel === "max" ? 0.36 : state.pngLevel === "fast" ? 0.52 : 0.43;
-    }
-    const darkMult = $("darkZipToggle").checked ? 2 : 1;
-    const estMb = totalFrames > 0 ? Math.max(0.2, (totalFrames * pixels * bpp * darkMult) / (1024 * 1024)) : 0;
-    $("estSizeBadge").textContent = estMb > 0 ? `~${estMb < 10 ? estMb.toFixed(1) : Math.round(estMb)} MB est.` : "~0 MB est.";
-
-    // Clean module.prop preview
-    const propLines = [
-      `id=${$("propId").value.trim() || "custom_bootanim"}`,
-      `name=${$("propName").value.trim() || "Custom Boot Animation"}`,
-      `version=${$("propVersion").value.trim() || "v1.0"}`,
-      `versionCode=${$("propVersionCode").value.trim() || "1"}`,
-      `author=${$("propAuthor").value.trim() || "Custom"}`,
-      `description=${$("propDesc").value.trim() || "Custom KernelSU / Magisk boot animation module"}`,
-    ];
-    $("modulePropPreview").textContent = propLines.join("\n");
-
-    // Topbar summary & primary build CTA
-    const fps = parseInt($("fpsInput").value, 10) || 30;
-    if (isPremade) {
-      const info = state.premadeBootanim;
-      $("projectSummary").textContent = `Premade: ${info.name} (${info.width}×${info.height} • ${info.fps} FPS) → ${$("mediaDirSelect").value}`;
-    } else if (state.clips.length) {
-      const roles = getOrderedClips().map((c) => c.role).join(" → ");
-      $("projectSummary").textContent = `${state.clips.length} clip(s) [${roles}] → ${state.width}×${state.height} • ${fps} FPS • .${state.format}`;
-    } else {
-      $("projectSummary").textContent = "Add up to 3 videos or drop a premade bootanimation.zip";
-    }
-
-    if (state.building) {
-      $("buildBtnLabel").textContent = "Building...";
-      $("buildBtn").disabled = true;
-    } else if (isPremade) {
-      $("buildBtnLabel").textContent = "Build Premade Module";
-      $("buildBtn").disabled = false;
-    } else if (state.clips.length > 0) {
-      $("buildBtnLabel").textContent = `Build Module (${state.clips.length} clip${state.clips.length > 1 ? "s" : ""})`;
-      $("buildBtn").disabled = false;
-    } else {
-      $("buildBtnLabel").textContent = "Add Media";
-      $("buildBtn").disabled = true;
-    }
-
-    fitPhoneFrame();
-    updateTimelineVisual();
-    savePrefs();
-  }
-
-  /* ─── Video Transport & Synchronized Dual-Player Preview ─── */
-  function stopSequencePlayback() {
-    state.sequencePlaying = false;
-    $("playSegBtn").classList.remove("active");
-  }
-
-  function refreshThumbFallback() {
-    const clip = getActiveClip();
-    if (!state.usingThumbFallback || !clip) return;
-    clearTimeout(state.thumbTimer);
-    state.thumbTimer = setTimeout(() => {
-      const t = Math.max(0, clip.start_sec || 0);
-      const url = `/api/video-thumb?path=${encodeURIComponent(clip.path)}&t=${t.toFixed(2)}&_=${Date.now()}`;
-      setBothMediaSources(null, url, true);
-    }, 180);
-  }
-
-  function syncLiveVideoToMain(forceSeek = false) {
-    const mainVid = $("videoPreview");
-    const liveVid = $("liveVideoPreview");
-    if (state.premadeBootanim || state.usingThumbFallback) return;
-    if (!liveVid.src || liveVid.readyState < 1) return;
-
-    const drift = Math.abs((liveVid.currentTime || 0) - (mainVid.currentTime || 0));
-    if (forceSeek || drift > 0.22) {
-      try {
-        liveVid.currentTime = mainVid.currentTime;
-      } catch {}
-    }
-    if (!mainVid.paused && liveVid.paused) {
-      liveVid.play().catch(() => {});
-    } else if (mainVid.paused && !liveVid.paused) {
-      liveVid.pause();
-    }
-  }
-
-  function startSequenceClipAt(ordered, idx) {
-    const target = ordered[idx];
-    if (!target) {
-      stopSequencePlayback();
-      return;
-    }
-    state.sequenceIdx = idx;
-    const video = $("videoPreview");
-
-    const playNow = () => {
-      video.currentTime = Math.max(0, target.start_sec || 0);
-      video.play().catch(() => {});
-      syncLiveVideoToMain(true);
-    };
-
-    if (state.activeClipUid !== target.uid) {
-      selectActiveClip(target.uid, true);
-      if (video.readyState >= 1) playNow();
-      else video.addEventListener("loadedmetadata", playNow, { once: true });
-    } else {
-      playNow();
-    }
-  }
-
-  function advanceOrLoopSequence(video, clip) {
-    const ordered = getOrderedClips();
-    const curIdx = ordered.findIndex((c) => c.uid === clip.uid);
-    const start = clip.start_sec || 0;
-    const dur = clip.duration || 0;
-    const end = Math.min(dur || clip.clip_duration, start + (clip.clip_duration || 8));
-    const isSingleSplit =
-      ordered.length === 1 &&
-      clip.role === "loop" &&
-      clip.clip_duration >= 2 &&
-      $("singleSplitToggle").checked;
-
-    if (isSingleSplit) {
-      const introSec = parseInt($("introRange").value, 10) || 1;
-      video.currentTime = Math.min(Math.max(0, end - 0.1), start + introSec);
-      video.play().catch(() => {});
-      syncLiveVideoToMain(true);
-    } else if (curIdx >= 0 && curIdx < ordered.length - 1) {
-      startSequenceClipAt(ordered, curIdx + 1);
-    } else if (clip.role === "loop") {
-      video.currentTime = start;
-      video.play().catch(() => {});
-      syncLiveVideoToMain(true);
-    } else {
-      video.pause();
-      stopSequencePlayback();
-      setPlayButtonState(false);
-    }
-  }
-
-  function togglePlayPause() {
-    if (state.premadeBootanim) {
-      if (state.premadePlaying) {
-        stopPremadePlayback();
-        setPlayButtonState(false);
-        $("playSegBtn").classList.remove("active");
-      } else {
-        state.premadeErrors = 0;
-        state.premadePlaying = true;
-        setPlayButtonState(true);
-        stepPremadeFrame();
-      }
-      return;
-    }
-    const video = $("videoPreview");
-    if (!getActiveClip() || state.usingThumbFallback) return;
-    stopSequencePlayback();
-    if (video.paused) video.play().catch(() => {});
-    else video.pause();
-  }
-
-  function initVideoStage() {
-    const video = $("videoPreview");
-    const liveVideo = $("liveVideoPreview");
-
-    video.addEventListener("error", () => {
-      if (!getActiveClip() || state.premadeBootanim) return;
-      state.usingThumbFallback = true;
-      $("fallbackNotice").classList.remove("hidden");
-      refreshThumbFallback();
-    });
-
-    video.addEventListener("play", () => {
-      if (!state.premadeBootanim) {
-        setPlayButtonState(true);
-        syncLiveVideoToMain(true);
-      }
-    });
-    video.addEventListener("pause", () => {
-      if (!state.premadeBootanim) {
-        setPlayButtonState(false);
-        if (!liveVideo.paused) liveVideo.pause();
-      }
-    });
-    video.addEventListener("seeked", () => syncLiveVideoToMain(true));
-    liveVideo.addEventListener("loadedmetadata", () => syncLiveVideoToMain(true));
-    liveVideo.addEventListener("canplay", () => syncLiveVideoToMain(true));
-
-    video.addEventListener("ended", () => {
-      if (state.premadeBootanim) return;
-      const clip = getActiveClip();
-      if (state.sequencePlaying && clip) {
-        advanceOrLoopSequence(video, clip);
-        return;
-      }
-      if (!liveVideo.paused) liveVideo.pause();
-      setPlayButtonState(false);
-      setTimelineProgress(100);
-    });
-
-    video.addEventListener("timeupdate", () => {
-      const clip = getActiveClip();
-      if (!clip || !clip.duration || state.premadeBootanim) return;
-      const dur = clip.duration;
-      const cur = video.currentTime || 0;
-      $("timeReadout").textContent = `${cur.toFixed(1)}s / ${dur.toFixed(1)}s`;
-      setTimelineProgress((cur / dur) * 100);
-      syncLiveVideoToMain(false);
-
-      if (state.sequencePlaying) {
-        const start = clip.start_sec || 0;
-        const end = Math.min(dur, start + (clip.clip_duration || 8));
-        if (cur >= end - 0.06) {
-          advanceOrLoopSequence(video, clip);
-        }
-      }
-    });
-
-    $("playPauseBtn").addEventListener("click", togglePlayPause);
-    $("livePlayBtn").addEventListener("click", togglePlayPause);
-
-    $("playSegBtn").addEventListener("click", () => {
-      if (state.premadeBootanim) {
-        if (state.premadePlaying) {
-          stopPremadePlayback();
-          setPlayButtonState(false);
-          $("playSegBtn").classList.remove("active");
-        } else {
-          state.premadePartIdx = 0;
-          state.premadeFrameIdx = 0;
-          state.premadeErrors = 0;
-          state.premadePlaying = true;
-          setPlayButtonState(true);
-          $("playSegBtn").classList.add("active");
-          stepPremadeFrame();
-        }
-        return;
-      }
-
-      const ordered = getOrderedClips();
-      if (!ordered.length || state.usingThumbFallback) return;
-      if (state.sequencePlaying) {
-        stopSequencePlayback();
-        video.pause();
-        return;
-      }
-      state.sequencePlaying = true;
-      $("playSegBtn").classList.add("active");
-      startSequenceClipAt(ordered, 0);
-    });
-
-    $("useCurrentTimeBtn").addEventListener("click", () => {
-      const clip = getActiveClip();
-      if (!clip || state.premadeBootanim) return;
-      const t = parseFloat((video.currentTime || 0).toFixed(1));
-      clip.start_sec = t;
-      $("startSecInput").value = String(t);
-      updateUI();
-      refreshThumbFallback();
-      toast(`Trim start set to ${t}s`);
-    });
-
-    // Smooth click & pointer-drag timeline scrubbing
-    const track = $("timelineTrack");
-    const seekTrack = (ev) => {
-      const rect = track.getBoundingClientRect();
-      if (rect.width <= 0) return;
-      const ratio = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
-
-      if (state.premadeBootanim) {
-        const parts = (state.premadeBootanim.parts || []).filter((p) => p.frame_count > 0);
-        if (!parts.length) return;
-        const part = parts[state.premadePartIdx % parts.length];
-        const idx = Math.min(part.frame_count - 1, Math.floor(ratio * part.frame_count));
-        state.premadeFrameIdx = idx;
-        const url = `/api/bootanim-frame?path=${encodeURIComponent(state.premadeBootanim.path)}&part=${encodeURIComponent(part.path)}&index=${idx}`;
-        $("thumbFallback").src = url;
-        $("liveThumbFallback").src = url;
-        setTimelineProgress(ratio * 100);
-        $("timeReadout").textContent = `${part.path} (${idx + 1}/${part.frame_count})`;
-        return;
-      }
-
-      const clip = getActiveClip();
-      if (!clip || !clip.duration) return;
-      const targetTime = ratio * clip.duration;
-      setTimelineProgress(ratio * 100);
-      $("timeReadout").textContent = `${targetTime.toFixed(1)}s / ${clip.duration.toFixed(1)}s`;
-      if (!state.usingThumbFallback) {
-        video.currentTime = targetTime;
-        syncLiveVideoToMain(true);
-      } else {
-        clip.start_sec = parseFloat(targetTime.toFixed(1));
-        $("startSecInput").value = String(clip.start_sec);
-        updateUI();
-        refreshThumbFallback();
-      }
-    };
-
-    let draggingTimeline = false;
-    track.addEventListener("pointerdown", (ev) => {
-      draggingTimeline = true;
-      try { track.setPointerCapture(ev.pointerId); } catch {}
-      seekTrack(ev);
-    });
-    track.addEventListener("pointermove", (ev) => {
-      if (draggingTimeline) seekTrack(ev);
-    });
-    const endDrag = () => { draggingTimeline = false; };
-    track.addEventListener("pointerup", endDrag);
-    track.addEventListener("pointercancel", endDrag);
-
-    // Dimensions Preset & Cutout Selectors in Right-Pane Live Preview Tab
-    $("devicePresetSelect").addEventListener("change", (e) => {
-      state.devicePresetId = e.target.value;
-      const preset = getCurrentPreset();
-      if (preset) {
-        state.width = preset.width;
-        state.height = preset.height;
-        state.cutout = preset.cutout;
-        $("widthInput").value = String(preset.width);
-        $("heightInput").value = String(preset.height);
-        syncResolutionButtons();
-        applyCutoutToFrame();
-        updateUI();
-        toast(`Dimensions set to ${preset.width}×${preset.height}`);
-      }
-    });
-
-    $("cutoutSelect").addEventListener("change", (e) => {
-      state.cutout = e.target.value;
-      applyCutoutToFrame();
-      fitPhoneFrame();
-      savePrefs();
-    });
-
-    new ResizeObserver(() => fitPhoneFrame()).observe($("livePreviewStage"));
-  }
-
-  /* ─── Backend Explorer, Probing & Uploads ─── */
-  async function loadStatus() {
-    try {
-      const res = await fetch("/api/status");
-      const data = await res.json();
-      state.isTermux = Boolean(data.deps.termux);
-      populateDevicePresets(data.device_presets);
-      applyCutoutToFrame();
-
-      const badge = $("engineBadge");
-      if (!data.deps.ffmpeg || !data.deps.ffprobe) {
-        badge.textContent = "FFmpeg Missing";
-        badge.className = "status-pill err";
-        const banner = $("depBanner");
-        banner.textContent = state.isTermux
-          ? "FFmpeg / FFprobe missing. Run 'pkg install ffmpeg' in Termux (premade ZIP mode still works)."
-          : "FFmpeg / FFprobe not found in PATH. Install FFmpeg for video builds (premade ZIP mode still works).";
-        banner.classList.remove("hidden");
-      } else {
-        badge.textContent = `FFmpeg Ready • ${data.cpu_count}T Parallel`;
-        badge.className = "status-pill ok";
-      }
-
-      if (!$("outputDirInput").value.trim()) {
-        $("outputDirInput").value = data.output_dir || data.cwd;
-      }
-
-      const quickWrap = $("quickDirs");
-      quickWrap.innerHTML = "";
-      (data.quick_dirs || []).forEach((item) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "m3-chip";
-        btn.textContent = item.label;
-        btn.dataset.path = item.path;
-        btn.addEventListener("click", () => scanDirectory(item.path));
-        quickWrap.appendChild(btn);
-      });
-
-      await scanDirectory(data.cwd);
-    } catch {
-      toast("Failed to connect to Flask backend.");
-    }
-  }
-
-  async function loadAboutInfo() {
-    if (state.aboutLoaded) return;
-    try {
-      const res = await fetch("/api/about");
-      if (!res.ok) return;
-      const d = await res.json();
-      state.aboutLoaded = true;
-
-      if (d.version) $("appVersionTag").textContent = `v${d.version} • Open Source Desktop & Termux Edition`;
-      if (d.avatar_url) $("devAvatar").src = d.avatar_url;
-      if (d.developer) $("devName").textContent = d.developer;
-      if (d.handle) $("devHandle").textContent = d.handle;
-      if (d.bio) $("devBio").textContent = d.bio;
-      if (d.instagram) $("devInstagramHandle").textContent = d.instagram;
-      if (d.instagram_url) $("devInstagramLink").href = d.instagram_url;
-      if (d.github) $("devGithubLink").href = d.github;
-      if (d.license) {
-        if (d.license.url) $("licenseLink").href = d.license.url;
-        if (d.license.name) $("licenseBadgeText").textContent = d.license.spdx || d.license.name;
-        if (d.license.summary) $("licenseSummary").textContent = d.license.summary;
-      }
-      if (d.disclaimer) $("devDisclaimer").textContent = d.disclaimer;
-    } catch {}
-  }
-
-  async function scanDirectory(dirPath) {
-    try {
-      const res = await fetch(`/api/scan?dir=${encodeURIComponent(dirPath)}`);
-      const data = await res.json();
-      if (!res.ok) {
-        toast(data.error || "Unable to open folder.");
-        return;
-      }
-      state.currentDir = data.dir;
-      state.parentDir = data.parent || "";
-      state.allVideos = data.videos || [];
-      state.allBootanims = data.bootanims || [];
-      state.allDonors = data.donors || [];
-
-      $("scanDirInput").value = data.dir;
-      $("upDirBtn").disabled = !state.parentDir || state.parentDir === state.currentDir;
-
-      document.querySelectorAll("#quickDirs .m3-chip").forEach((chip) => {
-        chip.classList.toggle("active", chip.dataset.path === data.dir);
-      });
-
-      renderSubdirs(data.subdirs || []);
-      renderFilteredLists();
-    } catch {
-      toast("Folder scan error.");
-    }
-  }
-
-  function renderSubdirs(subdirs) {
-    const wrap = $("subdirStrip");
-    wrap.innerHTML = "";
-    if (!subdirs.length) {
-      wrap.classList.add("hidden");
-      return;
-    }
-    wrap.classList.remove("hidden");
-    subdirs.slice(0, 24).forEach((d) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "dir-chip";
-      btn.textContent = `📁 ${d.name}`;
-      btn.title = d.path;
-      btn.addEventListener("click", () => scanDirectory(d.path));
-      wrap.appendChild(btn);
-    });
-  }
-
-  function renderFilteredLists() {
-    const q = $("fileFilterInput").value.trim().toLowerCase();
-    const videos = q ? state.allVideos.filter((v) => v.name.toLowerCase().includes(q)) : state.allVideos;
-    const bootanims = q ? state.allBootanims.filter((z) => z.name.toLowerCase().includes(q)) : state.allBootanims;
-    const donors = q ? state.allDonors.filter((z) => z.name.toLowerCase().includes(q)) : state.allDonors;
-
-    renderVideoList(videos);
-    renderBootanimList(bootanims);
-    renderDonorList(donors);
-  }
-
-  function renderVideoList(videos) {
-    const wrap = $("videoList");
-    $("videoCountBadge").textContent = String(videos.length);
-    wrap.innerHTML = "";
-    if (!videos.length) {
-      wrap.innerHTML = `<div class="empty-row">No videos in this folder — browse or drop a video</div>`;
-      return;
-    }
-    videos.forEach((vid, idx) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      const inQueue = state.clips.some((c) => c.path === vid.path);
-      btn.className = "file-row" + (inQueue ? " selected" : "");
-      btn.innerHTML = `
-        <div class="file-main">
-          <span class="file-badge">${inQueue ? "✓" : idx + 1}</span>
-          <span class="file-name"></span>
-        </div>
-        <span class="file-size">${vid.size_mb} MB</span>`;
-      btn.querySelector(".file-name").textContent = vid.name;
-      btn.title = vid.path;
-      btn.addEventListener("click", () => probeAndAddVideo(vid.path));
-      wrap.appendChild(btn);
-    });
-  }
-
-  function renderBootanimList(bootanims) {
-    const wrap = $("bootanimList");
-    $("bootanimCountBadge").textContent = String(bootanims.length);
-    wrap.innerHTML = "";
-    if (!bootanims.length) {
-      wrap.innerHTML = `<div class="empty-row">No bootanimation.zip detected here</div>`;
-      return;
-    }
-    bootanims.forEach((z, idx) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      const isSelected = state.premadeBootanim && state.premadeBootanim.path === z.path;
-      btn.className = "file-row" + (isSelected ? " selected-premade" : "");
-      btn.innerHTML = `
-        <div class="file-main">
-          <span class="file-badge">${idx + 1}</span>
-          <span class="file-name"></span>
-        </div>
-        <span class="file-size">${z.size_mb} MB</span>`;
-      btn.querySelector(".file-name").textContent = z.name;
-      btn.title = z.path;
-      btn.addEventListener("click", () => inspectAndSelectBootanim(z.path));
-      wrap.appendChild(btn);
-    });
-  }
-
-  function renderDonorList(donors) {
-    const wrap = $("donorList");
-    $("donorCountBadge").textContent = String(donors.length + 1);
-    wrap.innerHTML = "";
-
-    const builtIn = document.createElement("button");
-    builtIn.type = "button";
-    builtIn.className = "file-row" + (state.selectedDonor === null ? " selected" : "");
-    builtIn.innerHTML = `
-      <div class="file-main">
-        <span class="file-badge">★</span>
-        <span class="file-name">Clean Built-in KSU Template</span>
-      </div>
-      <span class="file-size">Auto</span>`;
-    builtIn.addEventListener("click", () => {
-      state.selectedDonor = null;
-      renderDonorList(donors);
-      toast("Using clean built-in KernelSU template");
-    });
-    wrap.appendChild(builtIn);
-
-    donors.forEach((z, idx) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      const isSelected = state.selectedDonor && state.selectedDonor.path === z.path;
-      btn.className = "file-row" + (isSelected ? " selected" : "");
-      btn.innerHTML = `
-        <div class="file-main">
-          <span class="file-badge">${idx + 1}</span>
-          <span class="file-name"></span>
-        </div>
-        <span class="file-size">${z.size_mb} MB</span>`;
-      btn.querySelector(".file-name").textContent = z.name;
-      btn.title = z.path;
-      btn.addEventListener("click", () => selectDonor(z));
-      wrap.appendChild(btn);
-    });
-  }
-
-  async function probeAndAddVideo(path) {
-    if (state.premadeBootanim) {
-      toast("Remove the premade bootanimation.zip to add videos.");
-      return;
-    }
-    if (state.clips.length >= MAX_CLIPS) {
-      toast(`Maximum ${MAX_CLIPS} clips reached. Remove one to add another.`);
-      return;
-    }
-    try {
-      const res = await fetch("/api/probe", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ path }),
-      });
-      const info = await res.json();
-      if (!res.ok) {
-        toast(info.error || "Could not probe video.");
-        return;
-      }
-      addVideoClip(info);
-      renderFilteredLists();
-    } catch {
-      toast("Failed to inspect video.");
-    }
-  }
-
-  async function inspectAndSelectBootanim(path) {
-    try {
-      const res = await fetch("/api/inspect-bootanim", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ path }),
-      });
-      const info = await res.json();
-      if (!res.ok) {
-        toast(info.error || "Invalid bootanimation.zip.");
-        return;
-      }
-      applyPremadeBootanim(info);
-    } catch {
-      toast("Failed to inspect bootanimation.zip.");
-    }
-  }
-
-  async function selectDonor(donorObj) {
-    try {
-      const res = await fetch("/api/donor-info", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ path: donorObj.path }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        toast(data.error || "Invalid donor ZIP.");
-        return;
-      }
-      state.selectedDonor = donorObj;
-      fillModuleProps(data.props);
-      renderFilteredLists();
-      updateUI();
-      toast(`Loaded module.prop from ${donorObj.name}`);
-    } catch {
-      toast("Failed to read donor ZIP.");
-    }
-  }
-
-  function fillModuleProps(props) {
-    if (!props) return;
-    if (props.id) $("propId").value = props.id;
-    if (props.name) $("propName").value = props.name;
-    if (props.version) $("propVersion").value = props.version;
-    if (props.versionCode) $("propVersionCode").value = props.versionCode;
-    if (props.author) $("propAuthor").value = props.author;
-    if (props.description) $("propDesc").value = props.description;
-  }
-
-  async function uploadFile(file, kind) {
-    if (!file) return;
-    if (kind === "video" && state.premadeBootanim) {
-      toast("Video uploads are locked while a premade bootanimation.zip is active.");
-      return;
-    }
-    if (kind === "video" && state.clips.length >= MAX_CLIPS) {
-      toast(`Maximum ${MAX_CLIPS} clips reached. Remove one first.`);
-      return;
-    }
-
-    toast(`Uploading ${file.name}...`);
-    const formData = new FormData();
-    formData.append("kind", kind);
-    formData.append("file", file);
-
-    try {
-      const res = await fetch("/api/upload", { method: "POST", body: formData });
-      const data = await res.json();
-      if (!res.ok) {
-        return { ok: false, error: data.error || "Upload failed." };
-      }
-      if (kind === "video") {
-        addVideoClip(data.info);
-        renderFilteredLists();
-      } else if (kind === "bootanim") {
-        applyPremadeBootanim(data.info);
-      } else {
-        state.selectedDonor = { name: data.name, path: data.path };
-        fillModuleProps(data.props);
-        renderFilteredLists();
-        updateUI();
-        toast(`Loaded donor template: ${data.name}`);
-      }
-      return { ok: true };
-    } catch {
-      return { ok: false, error: "Upload failed." };
-    }
-  }
-
-  async function smartHandleDroppedFile(file) {
-    const ext = (file.name.split(".").pop() || "").toLowerCase();
-    if (ext === "zip") {
-      const firstTry = await uploadFile(file, "bootanim");
-      if (firstTry && !firstTry.ok) {
-        const secondTry = await uploadFile(file, "donor");
-        if (secondTry && !secondTry.ok) {
-          toast("ZIP is neither a valid bootanimation.zip nor a KSU/Magisk donor module.");
-        }
-      }
-    } else {
-      const res = await uploadFile(file, "video");
-      if (res && !res.ok) toast(res.error);
-    }
-  }
-
-  /* ─── Build Pipeline, SSE Stream & Console ─── */
-  function switchDockTab(tab) {
-    document.querySelectorAll(".dock-tab").forEach((b) => b.classList.toggle("active", b.dataset.dockTab === tab));
-    $("dockPanelLog").classList.toggle("active", tab === "log");
-    $("dockPanelResult").classList.toggle("active", tab === "result");
-    $("dockPanelHistory").classList.toggle("active", tab === "history");
-  }
-
-  function switchInspectorTab(tab) {
-    state.activeInspectorTab = tab;
-    document.querySelectorAll(".ins-tab").forEach((b) => b.classList.toggle("active", b.dataset.inspectorTab === tab));
-    $("inspectorPanelRender").classList.toggle("active", tab === "render");
-    $("inspectorPanelModule").classList.toggle("active", tab === "module");
-    $("inspectorPanelPreview").classList.toggle("active", tab === "preview");
-    $("inspectorBody").classList.toggle("preview-active", tab === "preview");
-    $("openLivePreviewTabBtn").textContent = tab === "preview" ? "← Back to Render" : "Open Live Preview →";
-
-    if (tab === "preview") {
-      requestAnimationFrame(() => {
-        fitPhoneFrame();
-        syncLiveVideoToMain(true);
-      });
-    }
-  }
-
-  function appendLog(msg, level = "info") {
-    const box = $("logBox");
-    const line = document.createElement("div");
-    line.className = `log-${level}`;
-    line.textContent = `› ${msg}`;
-    box.appendChild(line);
-    while (box.childElementCount > MAX_LOG_LINES) {
-      box.removeChild(box.firstElementChild);
-    }
+  function log(msg, level = '') {
+    const map = { success: 'k', error: 'e', warn: 'w', k: 'k', e: 'e', w: 'w' };
+    const box = $('log');
+    const div = document.createElement('div');
+    div.className = map[level] || '';
+    div.textContent = '\u203a ' + msg;
+    box.appendChild(div);
+    while (box.childElementCount > 400) box.removeChild(box.firstElementChild);
     box.scrollTop = box.scrollHeight;
   }
 
-  function setProgress(pct) {
-    const clamped = Math.max(0, Math.min(100, pct));
-    $("progressFill").style.transform = `scaleX(${clamped / 100})`;
-    $("buildPctLabel").textContent = `${Math.round(clamped)}%`;
+  function prog(pct, label, stepText) {
+    const p = Math.max(0, Math.min(100, pct));
+    $('pb').style.width = p + '%';
+    if (label !== undefined) $('stage').textContent = label;
+    if (stepText !== undefined) $('stepBadge').textContent = stepText;
   }
 
-  function stopElapsedTimer() {
+  const setPlayBtn = on => {
+    $('play').innerHTML = IC(on ? 'pause' : 'play') + (on ? ' Pause' : ' Play');
+  };
+
+  const fps = () => Math.max(15, Math.min(60, +$('fps').value || 30));
+  const W = () => Math.max(240, Math.min(2160, (+$('w').value || 720) & ~1));
+  const H = () => Math.max(240, Math.min(3840, (+$('h').value || 1600) & ~1));
+
+  function syncSeg(segId, inputId, val) {
+    $(inputId).value = val;
+    document.querySelectorAll(`#${segId} button`).forEach(b => {
+      b.classList.toggle('on', b.dataset.v === val);
+    });
+  }
+
+  function baseClips() {
+    return state.clips
+      .map((c, i) => ({ c, i }))
+      .sort((a, b) => (ORD[a.c.role] - ORD[b.c.role]) || a.i - b.i)
+      .map((e, k) => ({ ...e.c, part: 'part' + k }));
+  }
+
+  function orderedClips() {
+    const o = baseClips();
+    const c = o[0];
+    if (o.length === 1 && c.role === 'loop' && c.len >= 2 && $('split').checked) {
+      const maxLen = !c.pad && c.dur > 0 ? Math.min(c.len, Math.max(1, c.dur - c.start - 0.05)) : c.len;
+      if (maxLen > 1) {
+        const n = Math.min(Math.floor(maxLen - 0.05) || 1, c.len - 1, Math.max(1, +$('introLen').value || 1));
+        if (c.pad || !c.dur || c.start + n < c.dur - 0.05) {
+          return [
+            { ...c, role: 'intro', part: 'part0', count: 1, len: n },
+            { ...c, role: 'loop', part: 'part1', start: c.start + n, len: c.len - n },
+          ];
+        }
+      }
+    }
+    return o;
+  }
+
+  function directive(c) {
+    const tpl = $('tpl').value;
+    const isLoop = c.role === 'loop';
+    let t = 'p';
+    if (tpl === 'complete_intro') t = c.role === 'intro' ? 'c' : 'p';
+    else if (tpl === 'complete_all') t = isLoop ? 'p' : 'c';
+    else if (tpl === 'custom') t = c.ptype === 'c' ? 'c' : 'p';
+    return `${t} ${isLoop ? 0 : c.count} ${c.pause} ${c.part}`;
+  }
+
+  function nFrames(c) {
+    const av = c.dur > 0 ? Math.max(0.1, c.dur - c.start) : c.len;
+    const eff = c.pad ? c.len : Math.min(c.len, av);
+    return Math.max(1, Math.round(eff * fps()));
+  }
+
+  function descText() {
+    const o = orderedClips();
+    if (!o.length) return `${W()} ${H()} ${fps()}\np 0 0 part0\n`;
+    return [`${W()} ${H()} ${fps()}`, ...o.map(directive)].join('\n') + '\n';
+  }
+
+  function activeClip() {
+    return state.clips.find(k => k.id === state.actId) || null;
+  }
+
+  function setTimeline(pct) {
+    const clamped = Math.max(0, Math.min(100, Number.isFinite(pct) ? pct : 0));
+    $('tlFill').style.width = clamped + '%';
+    $('tlHead').style.left = clamped + '%';
+  }
+
+  function updateTimelineWin() {
+    if (state.premade) {
+      $('tlWin').style.left = '0%';
+      $('tlWin').style.width = '100%';
+      return;
+    }
+    const c = activeClip();
+    if (!c || !c.dur) {
+      $('tlWin').style.left = '0%';
+      $('tlWin').style.width = '0%';
+      return;
+    }
+    const left = Math.max(0, Math.min(100, (c.start / c.dur) * 100));
+    const width = Math.min(100 - left, (c.len / c.dur) * 100);
+    $('tlWin').style.left = left + '%';
+    $('tlWin').style.width = Math.max(1, width) + '%';
+  }
+
+  /* ---- Render UI ---- */
+  function render() {
+    const P = state.premade;
+    const sc = !P && state.clips.length === 1 && state.clips[0].role === 'loop' && state.clips[0].len >= 2;
+    $('splitWrap').classList.toggle('hid', !sc);
+    if (sc) {
+      const maxIntro = Math.max(1, state.clips[0].len - 1);
+      $('introLen').max = String(maxIntro);
+      if (+$('introLen').value > maxIntro) $('introLen').value = String(maxIntro);
+    }
+
+    const o = orderedClips();
+    $('cnt').textContent = P ? 'PREMADE' : `${state.clips.length} / 3`;
+    $('list').innerHTML = '';
+    baseClips().forEach(c => {
+      const d = document.createElement('div');
+      d.className = 'clip' + (c.id === state.actId ? ' on' : '');
+      d.innerHTML = '<span></span><span class="clip-right"><b class="pill"></b> <button class="x" type="button" title="Remove" aria-label="Remove clip">' + IC('close') + '</button></span>';
+      d.children[0].textContent = `${c.part} \u00b7 ${c.name}`;
+      d.querySelector('b').textContent = c.role;
+      d.onclick = e => {
+        if (state.busy) return;
+        if (e.target.closest('.x')) {
+          state.clips = state.clips.filter(k => k.id !== c.id);
+          if (state.actId === c.id) state.actId = state.clips[0]?.id || null;
+          render();
+          pick();
+          drawEx();
+        } else {
+          state.actId = c.id;
+          render();
+          pick();
+        }
+      };
+      $('list').appendChild(d);
+    });
+
+    const totalF = o.reduce((a, c) => a + nFrames(c), 0);
+    $('desc').textContent = descText();
+    $('frames').textContent = totalF + ' frames';
+    $('typeWrap').classList.toggle('hid', $('tpl').value !== 'custom');
+    $('qWrap').classList.toggle('hid', $('fmt').value !== 'jpg');
+    $('pngWrap').classList.toggle('hid', $('fmt').value !== 'png');
+
+    const px = W() * H();
+    let bpp;
+    if ($('fmt').value === 'jpg') {
+      const q = Math.max(2, Math.min(8, +$('q').value || 3));
+      bpp = Math.max(0.05, 0.24 - (q - 2) * 0.028);
+    } else {
+      const lvl = $('pngLevel').value;
+      bpp = lvl === 'max' ? 0.36 : lvl === 'fast' ? 0.52 : 0.43;
+    }
+    const mult = $('dark').checked ? 2 : 1;
+    const estMb = totalF > 0 ? Math.max(0.2, (totalF * px * bpp * mult) / 1048576) : 0;
+    $('estSize').textContent = P ? `${P.size_mb} MB ZIP` : (estMb > 0 ? `~${estMb < 10 ? estMb.toFixed(1) : Math.round(estMb)} MB est.` : '~0 MB est.');
+
+    $('clipsCard').classList.toggle('hid', !!P);
+    $('canvasCard').classList.toggle('hid', !!P);
+    document.querySelectorAll('.tw').forEach(el => el.classList.toggle('hid', !!P));
+    $('premCard').classList.toggle('hid', !P);
+    $('donorNote').textContent = 'Template: ' + (state.donor ? state.donor.name + ' (donor module)' : 'built-in KernelSU / Magisk');
+
+    if (P) {
+      $('ed').classList.add('hid');
+      $('desc').textContent = P.desc_txt + '\n';
+      $('frames').textContent = P.total_frames + ' frames';
+      $('phone').style.aspectRatio = P.width + '/' + P.height;
+      $('dim').textContent = `${P.width}\u00d7${P.height} \u00b7 ${P.fps} FPS \u00b7 PREMADE`;
+      $('pv').classList.add('hid');
+      $('pi').classList.remove('hid');
+      $('pi').style.objectFit = 'contain';
+      $('tlWrap').classList.remove('disabled');
+      $('play').disabled = state.busy;
+      $('playSeq').disabled = state.busy;
+      $('setStartBtn').disabled = true;
+      $('buildBtn').disabled = state.busy;
+      $('buildBtn').textContent = state.busy ? 'Building\u2026' : 'Build premade module';
+    } else {
+      const hasClip = !!activeClip();
+      $('phone').style.aspectRatio = W() + '/' + H();
+      $('dim').textContent = `${W()}\u00d7${H()} \u00b7 ${fps()} FPS \u00b7 ${$('scale').value.toUpperCase()}`;
+      const fit = FIT_MAP[$('scale').value] || 'cover';
+      $('pv').style.objectFit = fit;
+      $('pi').style.objectFit = fit;
+      $('pv').classList.toggle('hid', state.useThumb);
+      $('pi').classList.toggle('hid', !state.useThumb);
+      $('tlWrap').classList.toggle('disabled', !hasClip);
+      $('play').disabled = state.busy || !hasClip || state.useThumb;
+      $('playSeq').disabled = state.busy || !state.clips.length || state.useThumb;
+      $('setStartBtn').disabled = state.busy || !hasClip;
+      $('buildBtn').disabled = state.busy || !state.clips.length;
+      $('buildBtn').textContent = state.busy
+        ? 'Building\u2026'
+        : state.clips.length
+          ? `Build module (${state.clips.length} clip${state.clips.length > 1 ? 's' : ''})`
+          : 'Add a video first';
+    }
+    updateTimelineWin();
+  }
+
+  function refreshThumbFallback() {
+    const c = activeClip();
+    if (!state.useThumb || !c) return;
+    clearTimeout(state.thumbTimer);
+    state.thumbTimer = setTimeout(() => {
+      const t = Math.max(0, c.start || 0);
+      $('pi').src = `/api/video-thumb?path=${encodeURIComponent(c.path)}&t=${t.toFixed(2)}&_=${Date.now()}`;
+    }, 180);
+  }
+
+  function pick(preserveSeq = false) {
+    if (state.busy || state.premade) return;
+    if (!preserveSeq) stopSequence();
+    const c = activeClip();
+    $('ed').classList.toggle('hid', !c);
+    $('fbTag').classList.add('hid');
+    state.useThumb = false;
+    setPlayBtn(false);
+
+    const v = $('pv');
+    v.pause();
+    if (!c) {
+      v.removeAttribute('src');
+      v.dataset.id = '';
+      v.load();
+      $('pi').removeAttribute('src');
+      $('tlLabel').textContent = 'No media loaded';
+      $('tlTime').textContent = '0.0s / 0.0s';
+      setTimeline(0);
+      render();
+      return;
+    }
+
+    $('edName').textContent = c.name;
+    $('role').value = c.role;
+    $('start').value = c.start;
+    $('len').value = c.len;
+    $('count').value = c.role === 'loop' ? 0 : c.count;
+    $('count').disabled = c.role === 'loop';
+    $('pause').value = c.pause;
+    $('ptype').value = c.ptype;
+    $('pad').checked = c.pad;
+
+    const srcUrl = `/api/video-preview?path=${encodeURIComponent(c.path)}`;
+    if (v.dataset.id !== c.id) {
+      v.src = srcUrl;
+      v.dataset.id = c.id;
+      v.load();
+    }
+    v.currentTime = c.start || 0;
+    $('tlLabel').textContent = c.name;
+    $('tlTime').textContent = `${(c.start || 0).toFixed(1)}s / ${(c.dur || 0).toFixed(1)}s`;
+    setTimeline(c.dur > 0 ? ((c.start || 0) / c.dur) * 100 : 0);
+    render();
+  }
+
+  function editClip(fn) {
+    const c = activeClip();
+    if (!c) return null;
+    fn(c);
+    render();
+    return c;
+  }
+
+  /* ---- Playback ---- */
+  function stopSequence() {
+    state.seqPlaying = false;
+    $('playSeq').classList.remove('on-pill');
+  }
+
+  function stopPremade() {
+    state.premadePlaying = false;
+    clearTimeout(state.premadeTimer);
+    state.premadeTimer = null;
+    $('playSeq').classList.remove('on-pill');
+    setPlayBtn(false);
+  }
+
+  function stepPremadeFrame() {
+    const P = state.premade;
+    if (!P || !state.premadePlaying) return;
+    const parts = (P.parts || []).filter(p => p.frame_count > 0);
+    if (!parts.length) return stopPremade();
+    const part = parts[state.premadePartIdx % parts.length];
+    const idx = state.premadeFrameIdx;
+    const url = `/api/bootanim-frame?path=${encodeURIComponent(P.path)}&part=${encodeURIComponent(part.path)}&index=${idx}`;
+
+    const next = () => {
+      if (!state.premadePlaying || !state.premade) return;
+      state.premadeFrameIdx++;
+      if (state.premadeFrameIdx >= part.frame_count) {
+        state.premadeFrameIdx = 0;
+        if (part.count !== 0 && state.premadePartIdx < parts.length - 1) state.premadePartIdx++;
+      }
+      const playFps = Math.min(20, Math.max(4, P.fps || 15));
+      state.premadeTimer = setTimeout(stepPremadeFrame, Math.round(1000 / playFps));
+    };
+
+    const img = new Image();
+    img.onload = () => {
+      if (!state.premadePlaying || !state.premade) return;
+      state.premadeErrors = 0;
+      $('pi').src = img.src;
+      $('tlLabel').textContent = `${P.name} \u00b7 ${part.path}`;
+      $('tlTime').textContent = `${idx + 1} / ${part.frame_count}`;
+      setTimeline(((idx + 1) / Math.max(1, part.frame_count)) * 100);
+      next();
+    };
+    img.onerror = () => {
+      if (++state.premadeErrors >= 3) {
+        stopPremade();
+        toast('Stopped preview: could not read frames from ZIP');
+        return;
+      }
+      next();
+    };
+    img.src = url;
+  }
+
+  function playPremade(restart = false) {
+    if (state.premadePlaying) return stopPremade();
+    if (!state.premade) return;
+    if (restart) {
+      state.premadePartIdx = 0;
+      state.premadeFrameIdx = 0;
+    }
+    state.premadeErrors = 0;
+    state.premadePlaying = true;
+    setPlayBtn(true);
+    if (restart) $('playSeq').classList.add('on-pill');
+    stepPremadeFrame();
+  }
+
+  function startSeqAt(ordered, idx) {
+    const target = ordered[idx];
+    if (!target) return stopSequence();
+    const v = $('pv');
+    const go = () => {
+      v.currentTime = target.start || 0;
+      v.play().then(() => setPlayBtn(true)).catch(() => setPlayBtn(false));
+    };
+    if (state.actId !== target.id) {
+      state.actId = target.id;
+      pick(true);
+      if (v.readyState >= 1) go();
+      else v.addEventListener('loadedmetadata', go, { once: true });
+    } else {
+      go();
+    }
+  }
+
+  function advanceSeq(v, c) {
+    const o = baseClips();
+    const idx = o.findIndex(k => k.id === c.id);
+    const isSingleSplit = o.length === 1 && c.role === 'loop' && c.len >= 2 && $('split').checked;
+    if (isSingleSplit) {
+      const introN = Math.max(1, Math.min(c.len - 1, +$('introLen').value || 1));
+      v.currentTime = (c.start || 0) + introN;
+      v.play().catch(() => {});
+    } else if (idx >= 0 && idx < o.length - 1) {
+      startSeqAt(o, idx + 1);
+    } else if (c.role === 'loop') {
+      v.currentTime = c.start || 0;
+      v.play().catch(() => {});
+    } else {
+      v.pause();
+      stopSequence();
+      setPlayBtn(false);
+    }
+  }
+
+  /* ---- Clips, Premade & Donor Loading ---- */
+  function addClipInfo(info) {
+    if (state.premade) return toast('Remove the premade ZIP first.');
+    if (state.clips.length >= 3) return toast('Maximum 3 clips allowed.');
+    const id = Math.random().toString(36).slice(2, 9);
+    const role = !state.clips.some(c => c.role === 'loop')
+      ? 'loop'
+      : !state.clips.some(c => c.role === 'intro')
+        ? 'intro'
+        : 'video';
+    const len = info.duration > 0 ? Math.max(1, Math.min(30, Math.round(info.duration))) : 6;
+    state.clips.push({
+      id, path: info.path, name: info.name, dur: info.duration || 0,
+      role, start: 0, len, count: 1, pause: 0, ptype: 'p', pad: false,
+    });
+    state.actId = id;
+    render();
+    pick();
+    drawEx();
+    toast(`Added ${info.name} (${role})`);
+  }
+
+  function applyPremadeInfo(info) {
+    if (state.clips.length) return toast('Remove video clips before loading a premade ZIP.');
+    stopSequence();
+    stopPremade();
+    state.premade = info;
+    state.premadePartIdx = 0;
+    state.premadeFrameIdx = 0;
+    $('premInfo').textContent = `${info.name} \u00b7 ${info.width}\u00d7${info.height} @ ${info.fps} FPS \u00b7 ${info.total_frames} frames \u00b7 ${info.size_mb} MB${info.needs_fix ? ' \u00b7 will repack as ZIP_STORED' : ' \u00b7 already ZIP_STORED'}`;
+    const f0 = (info.parts || []).find(p => p.frame_count > 0);
+    if (f0) {
+      $('pi').src = `/api/bootanim-frame?path=${encodeURIComponent(info.path)}&part=${encodeURIComponent(f0.path)}&index=0`;
+      $('tlLabel').textContent = `${info.name} \u00b7 ${f0.path}`;
+      $('tlTime').textContent = `1 / ${f0.frame_count}`;
+      setTimeline(0);
+    }
+    render();
+    drawEx();
+    toast(`Loaded premade ${info.name}`);
+  }
+
+  function clearPremade() {
+    if (state.busy || !state.premade) return;
+    stopPremade();
+    state.premade = null;
+    $('pi').removeAttribute('src');
+    pick();
+    render();
+    drawEx();
+    toast('Premade ZIP removed');
+  }
+
+  function fillProps(props) {
+    if (!props) return;
+    [['pid', 'id'], ['pname', 'name'], ['pver', 'version'], ['pcode', 'versionCode'], ['pauth', 'author'], ['pdesc', 'description']]
+      .forEach(([id, k]) => { if (props[k]) $(id).value = props[k]; });
+  }
+
+  /* ---- Backend API Calls ---- */
+  async function scanDir(path) {
+    try {
+      const res = await fetch('/api/scan?dir=' + encodeURIComponent(path || ''));
+      const d = await res.json();
+      if (!res.ok) return toast(d.error || 'Could not open folder.');
+      state.cwd = d.dir;
+      state.parentDir = d.parent || '';
+      state.subdirs = d.subdirs || [];
+      state.videos = d.videos || [];
+      state.boots = d.bootanims || [];
+      state.donors = d.donors || [];
+      $('exPath').textContent = d.dir;
+      $('dirInput').value = d.dir;
+      $('upDir').disabled = !state.parentDir || state.parentDir === state.cwd;
+      document.querySelectorAll('#quickDirs button').forEach(b => b.classList.toggle('on', b.dataset.path === d.dir));
+      drawEx();
+    } catch {
+      toast('Folder scan failed.');
+    }
+  }
+
+  function makeRow(box, name, tag, on, fn) {
+    const d = document.createElement('div');
+    d.className = 'clip' + (on ? ' on' : '');
+    d.innerHTML = '<span></span><b class="pill"></b>';
+    d.children[0].textContent = name;
+    d.children[1].textContent = tag;
+    d.onclick = fn;
+    box.appendChild(d);
+  }
+
+  function drawEx() {
+    const q = $('exFilter').value.trim().toLowerCase();
+    const ok = f => !q || f.name.toLowerCase().includes(q);
+    const sd = $('subdirs');
+    sd.innerHTML = '';
+    state.subdirs.slice(0, 32).forEach(d => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.innerHTML = IC('folder');
+      b.append(d.name);
+      b.onclick = () => scanDir(d.path);
+      sd.appendChild(b);
+    });
+
+    const V = $('exVideos'), B = $('exBoot'), D = $('exDonor');
+    [V, B, D].forEach(x => { x.innerHTML = ''; });
+    const vs = state.videos.filter(ok);
+    const bs = state.boots.filter(ok);
+    const ds = state.donors.filter(ok);
+
+    if (vs.length) {
+      vs.forEach(f => {
+        const inQ = state.clips.some(c => c.path === f.path);
+        makeRow(V, f.name, inQ ? 'added' : `${f.size_mb} MB`, inQ, () => probeVideo(f.path));
+      });
+    } else V.innerHTML = '<p class="mu">No videos in this folder</p>';
+
+    if (bs.length) {
+      bs.forEach(f => makeRow(B, f.name, 'zip', state.premade && state.premade.path === f.path, () => inspectBootanim(f.path)));
+    } else B.innerHTML = '<p class="mu">None found</p>';
+
+    makeRow(D, 'Built-in KernelSU / Magisk template', 'default', !state.donor, () => {
+      if (state.busy) return;
+      state.donor = null;
+      render();
+      drawEx();
+    });
+    ds.forEach(f => makeRow(D, f.name, 'donor', state.donor && state.donor.path === f.path, () => selectDonor(f)));
+  }
+
+  async function probeVideo(path) {
+    if (state.busy) return;
+    try {
+      const res = await fetch('/api/probe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path }) });
+      const info = await res.json();
+      if (!res.ok) return toast(info.error || 'Could not probe video.');
+      addClipInfo(info);
+    } catch { toast('Failed to probe video.'); }
+  }
+
+  async function inspectBootanim(path) {
+    if (state.busy) return;
+    try {
+      const res = await fetch('/api/inspect-bootanim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path }) });
+      const info = await res.json();
+      if (!res.ok) return toast(info.error || 'Invalid bootanimation.zip.');
+      applyPremadeInfo(info);
+    } catch { toast('Failed to inspect ZIP.'); }
+  }
+
+  async function selectDonor(obj) {
+    if (state.busy) return;
+    try {
+      const res = await fetch('/api/donor-info', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: obj.path }) });
+      const d = await res.json();
+      if (!res.ok) return toast(d.error || 'Invalid donor ZIP.');
+      state.donor = obj;
+      fillProps(d.props);
+      render();
+      drawEx();
+      save();
+      toast(`Loaded donor ${obj.name}`);
+    } catch { toast('Failed to read donor ZIP.'); }
+  }
+
+  async function uploadFile(file, kind) {
+    if (state.busy || !file) return { ok: false };
+    toast(`Loading ${file.name}\u2026`);
+    const fd = new FormData();
+    fd.append('kind', kind);
+    fd.append('file', file);
+    try {
+      const res = await fetch('/api/upload', { method: 'POST', body: fd });
+      const d = await res.json();
+      if (!res.ok) return { ok: false, error: d.error || 'Upload failed.' };
+      if (kind === 'video') addClipInfo(d.info);
+      else if (kind === 'bootanim') applyPremadeInfo(d.info);
+      else {
+        state.donor = { name: d.name, path: d.path };
+        fillProps(d.props);
+        render();
+        drawEx();
+        save();
+        toast(`Loaded donor ${d.name}`);
+      }
+      return { ok: true };
+    } catch { return { ok: false, error: 'Upload failed.' }; }
+  }
+
+  async function handleFiles(fileList) {
+    if (state.busy) return;
+    for (const f of fileList) {
+      if (/\.zip$/i.test(f.name)) {
+        const first = await uploadFile(f, 'bootanim');
+        if (!first.ok) {
+          const second = await uploadFile(f, 'donor');
+          if (!second.ok) toast(first.error || second.error || 'Unrecognized ZIP file.');
+        }
+      } else {
+        const res = await uploadFile(f, 'video');
+        if (!res.ok && res.error) toast(res.error);
+      }
+    }
+  }
+
+  /* ---- Build Execution & Live SSE Stream ---- */
+  function stopElapsed() {
     clearInterval(state.elapsedTimer);
     state.elapsedTimer = null;
   }
 
-  function renderResult(r) {
-    state.lastResult = r;
-    $("resultEmpty").classList.add("hidden");
-    $("resultCard").classList.remove("hidden");
-
-    const modeTag = r.mode === "premade" ? "Premade Pass-Through" : `${r.frames}f (${r.actual_seconds}s @ ${r.fps} FPS)`;
-    $("resultStats").innerHTML = `
-      <div class="r-item span2"><span>Module ZIP</span><strong></strong></div>
-      <div class="r-item"><span>Size</span><strong>${r.size_mb} MB</strong></div>
-      <div class="r-item"><span>Build</span><strong>${modeTag}</strong></div>
-      <div class="r-item span2 mono"><span>Saved Path</span><strong></strong></div>
-      <div class="r-item span2 mono"><span>SHA-256</span><strong>${r.sha256}</strong></div>`;
-
-    const strongs = $("resultStats").querySelectorAll("strong");
-    strongs[0].textContent = r.filename;
-    strongs[3].textContent = r.path;
-    $("downloadBtn").href = r.download_url;
-    $("openFolderBtn").classList.toggle("hidden", state.isTermux);
-  }
-
   function renderHistory() {
-    const wrap = $("historyList");
-    wrap.innerHTML = "";
-    if (!state.history.length) {
-      wrap.innerHTML = `<div class="empty-row">Completed builds from this session will appear here.</div>`;
-      return;
-    }
-    state.history.forEach((item) => {
-      const row = document.createElement("div");
-      row.className = "hist-row";
-      const label = item.mode === "premade" ? "PREMADE" : `.${item.format}`;
-      row.innerHTML = `
-        <div class="hist-meta">
-          <span class="hist-name"></span>
-          <span class="hist-sub">${item.size_mb} MB • ${item.width}×${item.height} • ${item.frames}f ${label}</span>
-        </div>
-        <div class="inline-actions">
-          <a href="${item.download_url}" class="tonal-btn xs">Download</a>
-          <button type="button" class="mini-btn">Inspect</button>
-        </div>`;
-      row.querySelector(".hist-name").textContent = item.filename;
-      row.querySelector(".mini-btn").addEventListener("click", () => {
-        renderResult(item);
-        switchDockTab("result");
-      });
-      wrap.appendChild(row);
+    $('histCard').classList.toggle('hid', !state.history.length);
+    $('histCnt').textContent = String(state.history.length);
+    const box = $('histList');
+    box.innerHTML = '';
+    state.history.slice(0, 8).forEach(r => {
+      makeRow(box, `${r.filename} (${r.size_mb} MB)`, r.mode === 'premade' ? 'premade' : `.${r.format}`, false, () => showResult(r));
     });
   }
 
-  async function startBuild() {
-    if (state.building) return;
-    const isPremade = Boolean(state.premadeBootanim);
-    if (!isPremade && !state.clips.length) return;
+  function showResult(r) {
+    state.lastResult = r;
+    $('dl').href = r.download_url;
+    $('dl').download = r.filename;
+    $('resTxt').textContent =
+      `File    : ${r.filename}\n` +
+      `Size    : ${r.size_mb} MB\n` +
+      `Frames  : ${r.frames} (${r.actual_seconds}s @ ${r.fps} FPS)\n` +
+      `Target  : ${r.media_dir}\n` +
+      `Saved   : ${r.path}\n` +
+      `SHA-256 : ${r.sha256}\n\n` +
+      r.desc_txt;
+    $('res').classList.remove('hid');
+  }
+
+  function endBuild(statusLabel, stageLabel, errMsg) {
+    stopElapsed();
+    state.busy = false;
+    state.jobId = null;
+    document.body.classList.remove('is-building');
+    $('cancel').classList.add('hid');
+    prog(errMsg ? 0 : 100, stageLabel, statusLabel);
+    if (errMsg) { log(errMsg, 'e'); toast(errMsg); }
+    render();
+  }
+
+  async function build() {
+    if (state.busy) return;
+    if (!state.premade && !state.clips.length) return;
+
+    stopSequence();
+    stopPremade();
+    $('pv').pause();
+    setPlayBtn(false);
 
     const common = {
-      donor_path: state.selectedDonor ? state.selectedDonor.path : "",
-      output_dir: $("outputDirInput").value.trim(),
-      output_name: $("outputNameInput").value.trim(),
-      media_dir: $("mediaDirSelect").value,
-      include_dark: $("darkZipToggle").checked,
-      cleanup_work: $("cleanupToggle").checked,
+      donor_path: state.donor ? state.donor.path : '',
+      output_dir: $('outDir').value.trim(),
+      output_name: $('oname').value.trim(),
+      media_dir: $('media').value,
+      include_dark: $('dark').checked,
+      cleanup_work: $('cleanup').checked,
       module_prop: {
-        id: $("propId").value.trim(),
-        name: $("propName").value.trim(),
-        version: $("propVersion").value.trim(),
-        versionCode: $("propVersionCode").value.trim(),
-        author: $("propAuthor").value.trim(),
-        description: $("propDesc").value.trim(),
+        id: $('pid').value.trim(),
+        name: $('pname').value.trim(),
+        version: $('pver').value.trim(),
+        versionCode: $('pcode').value.trim(),
+        author: $('pauth').value.trim(),
+        description: $('pdesc').value.trim(),
       },
     };
 
     let payload;
-    if (isPremade) {
-      payload = {
-        ...common,
-        mode: "premade",
-        premade_zip_path: state.premadeBootanim.path,
-      };
+    if (state.premade) {
+      payload = { ...common, mode: 'premade', premade_zip_path: state.premade.path };
     } else {
-      const ordered = getOrderedClips();
-      const canSplit = ordered.length === 1 && ordered[0].role === "loop" && ordered[0].clip_duration >= 2 && $("singleSplitToggle").checked;
+      const o = baseClips();
+      const canSplit = o.length === 1 && o[0].role === 'loop' && o[0].len >= 2 && $('split').checked;
       payload = {
         ...common,
-        mode: "video",
-        width: state.width,
-        height: state.height,
-        fps: parseInt($("fpsInput").value, 10) || 30,
-        scale_mode: state.scaleMode,
-        image_format: state.format,
-        png_level: state.pngLevel,
-        jpg_quality: parseInt($("jpgQualityRange").value, 10) || 3,
-        desc_template: state.descTemplate,
-        single_split_intro_sec: canSplit ? parseInt($("introRange").value, 10) || 0 : 0,
-        clips: ordered.map((c) => ({
-          video_path: c.path,
-          name: c.name,
-          role: c.role,
-          start_sec: c.start_sec,
-          duration: c.clip_duration,
-          play_count: c.role === "loop" ? 0 : c.play_count,
-          pause: c.pause,
-          part_type: c.part_type,
-          pad_short_video: c.pad_short_video,
-          scale_mode: state.scaleMode,
+        mode: 'video',
+        width: W(),
+        height: H(),
+        fps: fps(),
+        scale_mode: $('scale').value,
+        image_format: $('fmt').value,
+        png_level: $('pngLevel').value,
+        jpg_quality: Math.max(2, Math.min(8, +$('q').value || 3)),
+        desc_template: $('tpl').value,
+        single_split_intro_sec: canSplit ? Math.max(1, +$('introLen').value || 1) : 0,
+        clips: o.map(c => ({
+          video_path: c.path, name: c.name, role: c.role,
+          start_sec: c.start, duration: c.len,
+          play_count: c.role === 'loop' ? 0 : c.count,
+          pause: c.pause, part_type: c.ptype, pad_short_video: c.pad,
+          scale_mode: $('scale').value,
         })),
       };
     }
 
-    state.building = true;
-    state.buildStartedAt = performance.now();
-    updateUI();
-    switchDockTab("log");
-    $("cancelBuildBtn").classList.remove("hidden");
-    $("progressBarWrap").classList.add("active");
-    $("logBox").innerHTML = "";
-    $("buildStepLabel").textContent = isPremade ? "STEP 1 / 4" : "STEP 1 / 6";
-    $("buildStageTitle").textContent = isPremade ? "Packaging premade bootanimation.zip..." : "Starting parallel render pipeline...";
-    $("buildElapsedLabel").textContent = "0.0s";
-    setProgress(2);
+    state.busy = true;
+    state.buildT0 = performance.now();
+    document.body.classList.add('is-building');
+    $('cancel').classList.remove('hid');
+    $('res').classList.add('hid');
+    $('log').innerHTML = '';
+    $('elapsed').textContent = '0.0s';
+    prog(2, 'Starting build\u2026', 'STEP 1');
+    render();
 
-    stopElapsedTimer();
+    stopElapsed();
     state.elapsedTimer = setInterval(() => {
-      const secs = (performance.now() - state.buildStartedAt) / 1000;
-      $("buildElapsedLabel").textContent = `${secs.toFixed(1)}s`;
+      $('elapsed').textContent = ((performance.now() - state.buildT0) / 1000).toFixed(1) + 's';
     }, 150);
 
     try {
-      const res = await fetch("/api/build", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        finishBuildError(data.error || "Build failed to start.");
-        return;
-      }
-      state.activeJobId = data.job_id;
-      connectEventStream(data.job_id);
+      const res = await fetch('/api/build', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      const d = await res.json();
+      if (!res.ok) return endBuild('FAILED', 'Build failed', d.error || 'Could not start build.');
+      state.jobId = d.job_id;
+      connectSSE(d.job_id);
     } catch {
-      finishBuildError("Lost connection to Flask backend.");
+      endBuild('FAILED', 'Build failed', 'Lost connection to Flask backend.');
     }
   }
 
-  function handleBuildComplete(r) {
-    stopElapsedTimer();
-    state.building = false;
-    state.activeJobId = null;
-    $("progressBarWrap").classList.remove("active");
-    $("cancelBuildBtn").classList.add("hidden");
-    $("buildStepLabel").textContent = "VERIFIED";
-    $("buildStageTitle").textContent = `Ready: ${r.filename} (${r.size_mb} MB)`;
-    setProgress(100);
-    updateUI();
+  function connectSSE(jobId) {
+    if (state.es) state.es.close();
+    const es = new EventSource('/api/build/stream/' + jobId);
+    state.es = es;
 
-    renderResult(r);
-    state.history.unshift(r);
-    renderHistory();
-    switchDockTab("result");
-    toast("KernelSU module verified & ready!");
-  }
-
-  function handleBuildCancelled() {
-    stopElapsedTimer();
-    state.building = false;
-    state.activeJobId = null;
-    $("progressBarWrap").classList.remove("active");
-    $("cancelBuildBtn").classList.add("hidden");
-    $("buildStepLabel").textContent = "CANCELLED";
-    $("buildStageTitle").textContent = "Build cancelled";
-    updateUI();
-    toast("Build cancelled.");
-  }
-
-  function finishBuildError(message) {
-    stopElapsedTimer();
-    state.building = false;
-    state.activeJobId = null;
-    $("progressBarWrap").classList.remove("active");
-    $("cancelBuildBtn").classList.add("hidden");
-    $("buildStepLabel").textContent = "FAILED";
-    $("buildStageTitle").textContent = "Build failed";
-    updateUI();
-    appendLog(message, "error");
-    toast(message);
-  }
-
-  function connectEventStream(jobId) {
-    if (state.eventSource) state.eventSource.close();
-    const es = new EventSource(`/api/build/stream/${jobId}`);
-    state.eventSource = es;
-
-    es.addEventListener("progress", (ev) => {
+    es.addEventListener('progress', ev => {
       const p = JSON.parse(ev.data);
-      setProgress(p.progress);
-      $("buildStepLabel").textContent = `STEP ${p.step} / ${p.total_steps}`;
-      $("buildStageTitle").textContent = p.stage;
+      prog(p.progress, p.stage, `STEP ${p.step}/${p.total_steps}`);
     });
-
-    es.addEventListener("log", (ev) => {
+    es.addEventListener('log', ev => {
       const l = JSON.parse(ev.data);
-      appendLog(l.message, l.level);
+      log(l.message, l.level);
     });
-
-    es.addEventListener("complete", (ev) => {
+    es.addEventListener('complete', ev => {
       es.close();
-      handleBuildComplete(JSON.parse(ev.data));
+      const r = JSON.parse(ev.data);
+      const sec = ((performance.now() - state.buildT0) / 1000).toFixed(1);
+      endBuild('VERIFIED', `Done in ${sec}s`);
+      showResult(r);
+      state.history.unshift(r);
+      renderHistory();
+      toast('Module verified & ready!');
     });
-
-    es.addEventListener("cancelled", () => {
+    es.addEventListener('cancelled', () => {
       es.close();
-      handleBuildCancelled();
+      endBuild('CANCELLED', 'Cancelled');
+      toast('Build cancelled.');
     });
-
-    es.addEventListener("error_event", (ev) => {
+    es.addEventListener('error_event', ev => {
       es.close();
       const e = JSON.parse(ev.data);
-      finishBuildError(e.message || "Build failed.");
+      endBuild('FAILED', 'Failed', e.message || 'Build failed.');
     });
-
     es.onerror = async () => {
-      if (!state.building || !state.activeJobId) {
-        es.close();
-        return;
-      }
+      if (!state.busy || !state.jobId) return es.close();
       try {
-        const res = await fetch(`/api/build/status/${jobId}`);
+        const res = await fetch('/api/build/status/' + jobId);
         if (!res.ok) return;
         const snap = await res.json();
-        if (snap.status === "done" && snap.result) {
-          es.close();
-          handleBuildComplete(snap.result);
-        } else if (snap.status === "cancelled") {
-          es.close();
-          handleBuildCancelled();
-        } else if (snap.status === "error") {
-          es.close();
-          finishBuildError(snap.error || "Build failed.");
+        if (snap.status === 'done' && snap.result) {
+          es.close(); endBuild('VERIFIED', 'Done'); showResult(snap.result); state.history.unshift(snap.result); renderHistory();
+        } else if (snap.status === 'cancelled') {
+          es.close(); endBuild('CANCELLED', 'Cancelled');
+        } else if (snap.status === 'error') {
+          es.close(); endBuild('FAILED', 'Failed', snap.error || 'Build failed.');
         }
       } catch {
-        es.close();
-        finishBuildError("Lost connection to backend during build.");
+        es.close(); endBuild('FAILED', 'Failed', 'Lost connection to backend.');
       }
     };
   }
 
-  /* ─── Controls, Drag-and-Drop, Modals & Shortcuts ─── */
-  function bindSegGroup(groupName, onSelect) {
-    const wrap = document.querySelector(`.seg-group[data-group="${groupName}"]`);
-    if (!wrap) return;
-    wrap.querySelectorAll(".seg-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        wrap.querySelectorAll(".seg-btn").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        onSelect(btn.dataset.value);
-      });
-    });
+  /* ---- Preferences, Theme Swatches & Backend Init ---- */
+  const root = document.documentElement;
+  const PIDS = ['tpl', 'fps', 'w', 'h', 'scale', 'fmt', 'pngLevel', 'q', 'media', 'dark', 'cleanup', 'oname', 'pid', 'pauth', 'pname', 'pver', 'pcode', 'pdesc', 'cut', 'introLen', 'split'];
+
+  function save() {
+    try {
+      const p = { theme: $('theme').value, accent: root.dataset.accent };
+      PIDS.forEach(i => { p[i] = $(i).type === 'checkbox' ? $(i).checked : $(i).value; });
+      localStorage.setItem(PREF_KEY, JSON.stringify(p));
+    } catch {}
   }
 
-  function initDragDrop() {
-    const targets = [$("dropZone"), $("monitorWrap"), $("livePreviewStage")];
-    const onDrop = (e) => {
-      e.preventDefault();
-      $("dropZone").classList.remove("dragover");
-      const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
-      if (!files.length) return;
-      smartHandleDroppedFile(files[0]);
-    };
-
-    targets.forEach((el) => {
-      el.addEventListener("dragover", (e) => {
-        e.preventDefault();
-        $("dropZone").classList.add("dragover");
-      });
-      el.addEventListener("dragleave", () => $("dropZone").classList.remove("dragover"));
-      el.addEventListener("drop", onDrop);
-    });
+  function applyAccent(name) {
+    if (!ALLOWED_ACCENTS.has(name)) return;
+    root.dataset.accent = name;
+    document.querySelectorAll('#swatches .sw').forEach(b => b.classList.toggle('on', b.dataset.a === name));
+    applyTheme();
   }
 
-  function initControls() {
-    // Tabs
-    document.querySelectorAll(".dock-tab").forEach((btn) => {
-      btn.addEventListener("click", () => switchDockTab(btn.dataset.dockTab));
-    });
-    document.querySelectorAll(".ins-tab").forEach((btn) => {
-      btn.addEventListener("click", () => switchInspectorTab(btn.dataset.inspectorTab));
-    });
-    $("goToModuleTabBtn").addEventListener("click", () => switchInspectorTab("module"));
-    $("openLivePreviewTabBtn").addEventListener("click", () => {
-      switchInspectorTab(state.activeInspectorTab === "preview" ? "render" : "preview");
-    });
-
-    // Explorer navigation
-    $("scanDirBtn").addEventListener("click", () => scanDirectory($("scanDirInput").value.trim()));
-    $("refreshScanBtn").addEventListener("click", () => scanDirectory(state.currentDir));
-    $("upDirBtn").addEventListener("click", () => { if (state.parentDir) scanDirectory(state.parentDir); });
-    $("scanDirInput").addEventListener("keydown", (e) => {
-      if (e.key === "Enter") scanDirectory($("scanDirInput").value.trim());
-    });
-    $("fileFilterInput").addEventListener("input", renderFilteredLists);
-
-    // File pickers
-    const wireUpload = (inputId, kind) => {
-      $(inputId).addEventListener("change", async (e) => {
-        const f = e.target.files && e.target.files[0];
-        e.target.value = "";
-        if (!f) return;
-        const res = await uploadFile(f, kind);
-        if (res && !res.ok) toast(res.error);
+  function load() {
+    try {
+      const p = JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
+      if (!p || typeof p !== 'object') return;
+      if (ALLOWED_THEMES.has(p.theme)) $('theme').value = p.theme;
+      if (ALLOWED_ACCENTS.has(p.accent)) applyAccent(p.accent);
+      PIDS.forEach(i => {
+        if (!Object.prototype.hasOwnProperty.call(p, i) || p[i] === undefined) return;
+        const el = $(i);
+        if (el.type === 'checkbox') el.checked = !!p[i];
+        else if (el.tagName === 'SELECT') {
+          if ([...el.options].some(o => o.value === String(p[i]))) el.value = String(p[i]);
+        } else el.value = String(p[i]);
       });
-    };
-    wireUpload("videoUpload", "video");
-    wireUpload("emptyVideoUpload", "video");
-    wireUpload("bootanimUpload", "bootanim");
-    wireUpload("emptyBootanimUpload", "bootanim");
-    wireUpload("donorUpload", "donor");
+      syncSeg('scaleSeg', 'scale', $('scale').value || 'crop');
+      syncSeg('fmtSeg', 'fmt', $('fmt').value || 'png');
+      const pr = $('w').value + 'x' + $('h').value;
+      if ([...$('preset').options].some(o => o.value === pr)) $('preset').value = pr;
+    } catch {}
+  }
 
-    // Premade unlock triggers
-    [$("clearPremadeBtn"), $("unlockVideosBtn"), $("unlockFromInspectorBtn")].forEach((btn) => {
-      btn.addEventListener("click", clearPremadeBootanim);
-    });
+  const mq = matchMedia('(prefers-color-scheme: light)');
+  function applyTheme() {
+    const v = $('theme').value;
+    root.dataset.theme = v === 'auto' ? (mq.matches ? 'light' : 'dark') : v;
+    $('tc').content = getComputedStyle(root).getPropertyValue('--bg').trim() || '#111116';
+  }
 
-    // Clip queue & active clip editor bindings
-    $("clearClipsBtn").addEventListener("click", clearAllClips);
+  function applyCutout() { $('cutEl').dataset.c = $('cut').value; }
 
-    bindSegGroup("clipRole", (val) => {
-      const clip = getActiveClip();
-      if (!clip) return;
-      if (val === "loop") {
-        const otherLoop = state.clips.find((c) => c.uid !== clip.uid && c.role === "loop");
-        if (otherLoop) {
-          const hasIntro = state.clips.some((c) => c.uid !== otherLoop.uid && c.role === "intro");
-          otherLoop.role = hasIntro ? "video" : "intro";
-          toast(`Moved "${otherLoop.name}" to ${otherLoop.role.toUpperCase()} (only 1 infinite loop allowed)`);
-        }
-      }
-      clip.role = val;
-      syncActiveClipEditorInputs(clip);
-      selectActiveClip(clip.uid);
-    });
+  async function loadAbout() {
+    if (state.aboutLoaded) return;
+    try {
+      const res = await fetch('/api/about');
+      if (!res.ok) return;
+      const d = await res.json();
+      state.aboutLoaded = true;
+      if (d.version) $('creditsSub').textContent = `Boot Animation Studio v${d.version} \u00b7 Desktop Edition`;
+      if (d.developer) $('devName').textContent = d.developer;
+      if (d.handle) $('devHandle').textContent = d.handle;
+      if (d.bio) $('devBio').textContent = d.bio;
+      if (d.github) $('devGithub').href = d.github;
+      if (d.instagram_url) $('devInsta').href = d.instagram_url;
+      if (d.license && d.license.summary) $('licSummary').textContent = d.license.summary;
+      if (d.disclaimer) $('devDisclaimer').textContent = d.disclaimer;
+    } catch {}
+  }
 
-    bindSegGroup("partType", (val) => {
-      const clip = getActiveClip();
-      if (!clip) return;
-      clip.part_type = val;
-      updateUI();
-    });
-
-    $("durationRange").addEventListener("input", (e) => {
-      const clip = getActiveClip();
-      if (!clip) return;
-      clip.clip_duration = Math.max(1, Math.min(30, parseInt(e.target.value, 10) || 8));
-      $("durationValue").textContent = String(clip.clip_duration);
-      syncSliderFill(e.target);
-      updateUI();
-    });
-
-    $("startSecInput").addEventListener("input", (e) => {
-      const clip = getActiveClip();
-      if (!clip) return;
-      clip.start_sec = Math.max(0, parseFloat(e.target.value) || 0);
-      updateUI();
-      refreshThumbFallback();
-    });
-
-    $("startSecInput").addEventListener("blur", (e) => {
-      const clip = getActiveClip();
-      if (!clip || !clip.duration) return;
-      const maxStart = Math.max(0, +(clip.duration - 0.5).toFixed(1));
-      if (clip.start_sec > maxStart) {
-        clip.start_sec = maxStart;
-        e.target.value = String(maxStart);
-        updateUI();
-        refreshThumbFallback();
-        toast(`Start offset clamped to ${maxStart}s`);
-      }
-    });
-
-    $("playCountInput").addEventListener("input", (e) => {
-      const clip = getActiveClip();
-      if (!clip || clip.role === "loop") return;
-      clip.play_count = Math.max(1, Math.min(10, parseInt(e.target.value, 10) || 1));
-      updateUI();
-    });
-
-    $("pauseFramesInput").addEventListener("input", (e) => {
-      const clip = getActiveClip();
-      if (!clip) return;
-      clip.pause = Math.max(0, Math.min(120, parseInt(e.target.value, 10) || 0));
-      updateUI();
-    });
-
-    $("padToggle").addEventListener("change", (e) => {
-      const clip = getActiveClip();
-      if (!clip) return;
-      clip.pad_short_video = e.target.checked;
-      updateUI();
-    });
-
-    $("singleSplitToggle").addEventListener("change", updateUI);
-    $("introRange").addEventListener("input", updateUI);
-
-    // desc.txt template selector
-    $("descTemplateSelect").addEventListener("change", (e) => {
-      state.descTemplate = e.target.value;
-      updateUI();
-    });
-
-    // Canvas, encoding & module controls
-    $("fpsInput").addEventListener("input", updateUI);
-    $("fpsInput").addEventListener("blur", () => {
-      $("fpsInput").value = String(Math.max(15, Math.min(60, parseInt($("fpsInput").value, 10) || 30)));
-      updateUI();
-    });
-    $("darkZipToggle").addEventListener("change", updateUI);
-    $("cleanupToggle").addEventListener("change", savePrefs);
-    $("mediaDirSelect").addEventListener("change", updateUI);
-    $("jpgQualityRange").addEventListener("input", (e) => {
-      $("jpgQualityValue").textContent = e.target.value;
-      updateUI();
-    });
-
-    ["outputNameInput", "propId", "propAuthor", "propName", "propVersion", "propVersionCode", "propDesc"].forEach((id) => {
-      $(id).addEventListener("input", updateUI);
-    });
-
-    bindSegGroup("scaleMode", (val) => { syncScaleModeControls(val); updateUI(); });
-    bindSegGroup("previewScaleMode", (val) => { syncScaleModeControls(val); updateUI(); });
-    bindSegGroup("pngLevel", (val) => { state.pngLevel = val; updateUI(); });
-    bindSegGroup("format", (val) => {
-      state.format = val;
-      $("jpgQualityWrap").classList.toggle("hidden", val !== "jpg");
-      $("pngLevelWrap").classList.toggle("hidden", val !== "png");
-      updateUI();
-    });
-
-    bindSegGroup("resolution", (val) => {
-      if (val === "custom") {
-        $("customResWrap").classList.remove("hidden");
-        state.width = clampEven($("widthInput").value, 240, 2160, 720);
-        state.height = clampEven($("heightInput").value, 240, 3840, 1600);
+  async function initBackend() {
+    try {
+      const res = await fetch('/api/status');
+      const d = await res.json();
+      const badge = $('engineBadge');
+      if (!d.deps.ffmpeg || !d.deps.ffprobe) {
+        badge.textContent = 'FFmpeg missing';
+        badge.className = 'status-pill err';
+        $('depBanner').textContent = 'FFmpeg / FFprobe not found in PATH. Install FFmpeg for video builds (premade ZIP mode still works).';
+        $('depBanner').classList.remove('hid');
       } else {
-        $("customResWrap").classList.add("hidden");
-        const [w, h] = val.split("x").map(Number);
-        state.width = w;
-        state.height = h;
-        $("widthInput").value = String(w);
-        $("heightInput").value = String(h);
+        badge.textContent = `FFmpeg \u00b7 ${d.cpu_count}T Parallel`;
+        badge.className = 'status-pill ok';
       }
-      updateUI();
-    });
+      if (!$('outDir').value.trim()) $('outDir').value = d.output_dir || d.cwd || '';
 
-    const syncCustomRes = () => {
-      state.width = clampEven($("widthInput").value, 240, 2160, 720);
-      state.height = clampEven($("heightInput").value, 240, 3840, 1600);
-      updateUI();
-    };
-    $("widthInput").addEventListener("change", () => {
-      $("widthInput").value = String(clampEven($("widthInput").value, 240, 2160, 720));
-      syncCustomRes();
-    });
-    $("heightInput").addEventListener("change", () => {
-      $("heightInput").value = String(clampEven($("heightInput").value, 240, 3840, 1600));
-      syncCustomRes();
-    });
+      const qd = $('quickDirs');
+      qd.innerHTML = '';
+      (d.quick_dirs || []).forEach(item => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = item.label;
+        b.dataset.path = item.path;
+        b.onclick = () => scanDir(item.path);
+        qd.appendChild(b);
+      });
 
-    // Output directory & utilities
-    $("useCwdOutputBtn").addEventListener("click", () => {
-      if (state.currentDir) {
-        $("outputDirInput").value = state.currentDir;
-        toast("Output folder set to current directory");
-      }
-    });
-
-    const openPathInOS = async (targetPath) => {
-      try {
-        const res = await fetch("/api/open-folder", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ path: targetPath }),
-        });
-        const data = await res.json();
-        if (!res.ok) toast(data.error || "Cannot open folder.");
-      } catch {
-        toast("Failed to open folder.");
-      }
-    };
-
-    $("openOutputDirBtn").addEventListener("click", () => openPathInOS($("outputDirInput").value.trim()));
-    $("openFolderBtn").addEventListener("click", () => {
-      if (state.lastResult) openPathInOS(state.lastResult.path);
-    });
-
-    $("cleanUploadsBtn").addEventListener("click", async () => {
-      const res = await fetch("/api/cleanup-uploads", { method: "POST" });
-      const data = await res.json();
-      toast(data.message || "Uploads cache cleared");
-    });
-
-    $("copyShaBtn").addEventListener("click", async () => {
-      if (!state.lastResult) return;
-      try {
-        await navigator.clipboard.writeText(state.lastResult.sha256);
-        toast("SHA-256 copied to clipboard");
-      } catch {
-        toast("Clipboard unavailable");
-      }
-    });
-
-    $("clearLogBtn").addEventListener("click", () => { $("logBox").innerHTML = ""; });
-    $("copyLogBtn").addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText($("logBox").innerText);
-        toast("Console logs copied");
-      } catch {
-        toast("Clipboard unavailable");
-      }
-    });
-
-    $("resetSettingsBtn").addEventListener("click", resetDefaults);
-    $("buildBtn").addEventListener("click", startBuild);
-    $("cancelBuildBtn").addEventListener("click", async () => {
-      if (!state.activeJobId) return;
-      await fetch(`/api/build/cancel/${state.activeJobId}`, { method: "POST" });
-    });
-
-    // Modals: About Developer (i button) & Keyboard Shortcuts
-    const aboutModal = $("aboutModal");
-    const openAbout = () => {
-      loadAboutInfo();
-      aboutModal.classList.remove("hidden");
-    };
-    $("aboutBtn").addEventListener("click", openAbout);
-    $("closeAboutBtn").addEventListener("click", () => aboutModal.classList.add("hidden"));
-    aboutModal.addEventListener("click", (e) => { if (e.target === aboutModal) aboutModal.classList.add("hidden"); });
-
-    const shortcutsModal = $("shortcutsModal");
-    $("shortcutsBtn").addEventListener("click", () => shortcutsModal.classList.remove("hidden"));
-    $("closeShortcutsBtn").addEventListener("click", () => shortcutsModal.classList.add("hidden"));
-    shortcutsModal.addEventListener("click", (e) => { if (e.target === shortcutsModal) shortcutsModal.classList.add("hidden"); });
-
-    // Close palette popover on outside click
-    document.addEventListener("click", (e) => {
-      const pMenu = $("paletteMenu");
-      if (!pMenu.classList.contains("hidden") && !pMenu.contains(e.target) && e.target !== $("paletteBtn")) {
-        pMenu.classList.add("hidden");
-      }
-    });
-
-    // Global keyboard shortcuts
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") {
-        aboutModal.classList.add("hidden");
-        shortcutsModal.classList.add("hidden");
-        $("paletteMenu").classList.add("hidden");
-        return;
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-        e.preventDefault();
-        startBuild();
-        return;
-      }
-      const tag = (e.target && e.target.tagName) || "";
-      if (["INPUT", "TEXTAREA", "SELECT"].includes(tag)) return;
-
-      if (e.code === "Space") {
-        e.preventDefault();
-        togglePlayPause();
-      } else if (e.key.toLowerCase() === "p") {
-        e.preventDefault();
-        $("playSegBtn").click();
-      } else if (e.shiftKey && e.key.toLowerCase() === "i") {
-        e.preventDefault();
-        openAbout();
-      } else if (e.key.toLowerCase() === "i") {
-        e.preventDefault();
-        $("useCurrentTimeBtn").click();
-      } else if (e.key === "?") {
-        shortcutsModal.classList.toggle("hidden");
-      }
-    });
+      await scanDir(d.cwd || '');
+    } catch {
+      $('engineBadge').textContent = 'Offline';
+      $('engineBadge').className = 'status-pill err';
+      toast('Could not connect to Flask backend.');
+    }
   }
 
-  /* ─── Bootstrapping ─── */
-  initTheme();
-  restorePrefs();
-  initVideoStage();
-  initDragDrop();
-  initControls();
-  applyCutoutToFrame();
-  updateUI();
-  loadStatus();
+  /* ---- Events ---- */
+  const tBtn = $('themeBtn'), tPop = $('themePop'), cvEl = $('creditsView'), kMod = $('keysModal');
+  function setPop(open) {
+    tPop.classList.toggle('hid', !open);
+    tBtn.setAttribute('aria-expanded', String(open));
+  }
+  function showCredits(open) {
+    if (open) { setPop(false); kMod.classList.add('hid'); loadAbout(); cvEl.scrollTop = 0; }
+    cvEl.classList.toggle('hid', !open);
+    if (open) $('closeCredits').focus();
+  }
+
+  tBtn.onclick = e => { e.stopPropagation(); setPop(tPop.classList.contains('hid')); };
+  document.addEventListener('click', e => { if (!tPop.contains(e.target) && !tBtn.contains(e.target)) setPop(false); });
+  $('openCredits').onclick = () => showCredits(true);
+  $('openCreditsFoot').onclick = () => showCredits(true);
+  $('closeCredits').onclick = () => showCredits(false);
+
+  $('keysBtn').onclick = () => { setPop(false); kMod.classList.toggle('hid'); };
+  $('closeKeys').onclick = () => kMod.classList.add('hid');
+  kMod.onclick = e => { if (e.target === kMod) kMod.classList.add('hid'); };
+
+  $('theme').onchange = () => { applyTheme(); save(); };
+  mq.addEventListener('change', applyTheme);
+  document.querySelectorAll('#swatches .sw').forEach(b => {
+    b.onclick = () => { applyAccent(b.dataset.a); save(); };
+  });
+  $('cut').onchange = () => { applyCutout(); save(); };
+
+  document.querySelectorAll('#scaleSeg button').forEach(b => {
+    b.onclick = () => { syncSeg('scaleSeg', 'scale', b.dataset.v); render(); save(); };
+  });
+  document.querySelectorAll('#fmtSeg button').forEach(b => {
+    b.onclick = () => { syncSeg('fmtSeg', 'fmt', b.dataset.v); render(); save(); };
+  });
+
+  $('cleanUploadsBtn').onclick = async () => {
+    setPop(false);
+    try {
+      const res = await fetch('/api/cleanup-uploads', { method: 'POST' });
+      const d = await res.json();
+      toast(d.message || 'Cache cleared');
+    } catch { toast('Could not clear cache.'); }
+  };
+  $('resetPrefsBtn').onclick = () => { setPop(false); localStorage.removeItem(PREF_KEY); location.reload(); };
+
+  // Explorer & Uploads
+  $('goDir').onclick = () => scanDir($('dirInput').value.trim());
+  $('dirInput').onkeydown = e => { if (e.key === 'Enter') scanDir($('dirInput').value.trim()); };
+  $('upDir').onclick = () => { if (state.parentDir) scanDir(state.parentDir); };
+  $('refreshDir').onclick = () => scanDir(state.cwd);
+  $('exFilter').oninput = drawEx;
+  $('premClear').onclick = clearPremade;
+
+  $('file').onchange = e => { const fl = [...e.target.files]; e.target.value = ''; if (fl.length) handleFiles(fl); };
+  $('bootIn').onchange = e => { const fl = [...e.target.files]; e.target.value = ''; if (fl.length) handleFiles(fl); };
+  const dz = $('drop');
+  dz.ondragover = e => { e.preventDefault(); dz.classList.add('o'); };
+  dz.ondragleave = () => dz.classList.remove('o');
+  dz.ondrop = e => { e.preventDefault(); dz.classList.remove('o'); handleFiles([...e.dataTransfer.files]); };
+
+  // Clip editor
+  $('role').onchange = e => {
+    editClip(c => {
+      if (e.target.value === 'loop') {
+        state.clips.forEach(o => {
+          if (o.id !== c.id && o.role === 'loop') {
+            o.role = state.clips.some(z => z.role === 'intro' && z.id !== o.id) ? 'video' : 'intro';
+          }
+        });
+      }
+      c.role = e.target.value;
+    });
+    pick();
+  };
+  $('start').oninput = e => {
+    const c = editClip(c => { c.start = Math.max(0, +e.target.value || 0); });
+    if (c && !state.busy && !state.useThumb) $('pv').currentTime = c.start;
+    refreshThumbFallback();
+  };
+  $('len').oninput = e => editClip(c => { c.len = Math.max(1, Math.min(30, +e.target.value || 6)); });
+  $('count').oninput = e => editClip(c => { c.count = Math.max(1, Math.min(10, +e.target.value || 1)); });
+  $('pause').oninput = e => editClip(c => { c.pause = Math.max(0, Math.min(120, +e.target.value || 0)); });
+  $('ptype').onchange = e => editClip(c => { c.ptype = e.target.value === 'c' ? 'c' : 'p'; });
+  $('pad').onchange = e => editClip(c => { c.pad = e.target.checked; });
+
+  ['tpl', 'fps', 'w', 'h', 'pngLevel', 'q', 'dark', 'split', 'introLen'].forEach(i => $(i).addEventListener('input', render));
+  $('preset').onchange = e => {
+    const [a, b] = e.target.value.split('x');
+    $('w').value = a;
+    $('h').value = b;
+    render();
+    save();
+  };
+
+  // Preview video & timeline
+  const pv = $('pv');
+  pv.onerror = () => {
+    if (!activeClip() || state.premade) return;
+    state.useThumb = true;
+    $('fbTag').classList.remove('hid');
+    render();
+    refreshThumbFallback();
+  };
+  pv.ontimeupdate = () => {
+    if (state.busy || state.premade) return;
+    const c = activeClip();
+    if (!c) return;
+    const cur = pv.currentTime || 0;
+    const dur = c.dur || pv.duration || 0;
+    $('tlTime').textContent = `${cur.toFixed(1)}s / ${dur.toFixed(1)}s`;
+    if (dur > 0) setTimeline((cur / dur) * 100);
+    if (!pv.paused && cur >= c.start + c.len - 0.05) {
+      if (state.seqPlaying) advanceSeq(pv, c);
+      else pv.currentTime = c.start;
+    }
+  };
+  pv.onended = () => {
+    if (state.busy || state.premade) return;
+    const c = activeClip();
+    if (state.seqPlaying && c) return advanceSeq(pv, c);
+    setPlayBtn(false);
+  };
+
+  $('play').onclick = () => {
+    if (state.busy) return;
+    if (state.premade) return playPremade(false);
+    const c = activeClip();
+    if (!c || state.useThumb) return;
+    stopSequence();
+    if (!pv.paused) { pv.pause(); setPlayBtn(false); return; }
+    pv.currentTime = c.start || 0;
+    pv.play().then(() => setPlayBtn(true)).catch(() => setPlayBtn(false));
+  };
+
+  $('playSeq').onclick = () => {
+    if (state.busy) return;
+    if (state.premade) return playPremade(true);
+    const o = baseClips();
+    if (!o.length || state.useThumb) return;
+    if (state.seqPlaying) { stopSequence(); pv.pause(); setPlayBtn(false); return; }
+    state.seqPlaying = true;
+    $('playSeq').classList.add('on-pill');
+    startSeqAt(o, 0);
+  };
+
+  $('setStartBtn').onclick = () => {
+    const c = activeClip();
+    if (!c || state.premade) return;
+    const t = +(pv.currentTime || 0).toFixed(1);
+    c.start = t;
+    $('start').value = String(t);
+    render();
+    refreshThumbFallback();
+    toast(`Start offset set to ${t}s`);
+  };
+
+  const tlTrack = $('tlTrack');
+  const scrub = ev => {
+    const rect = tlTrack.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const ratio = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+    if (state.premade) {
+      const parts = (state.premade.parts || []).filter(p => p.frame_count > 0);
+      if (!parts.length) return;
+      const part = parts[state.premadePartIdx % parts.length];
+      const idx = Math.min(part.frame_count - 1, Math.floor(ratio * part.frame_count));
+      state.premadeFrameIdx = idx;
+      $('pi').src = `/api/bootanim-frame?path=${encodeURIComponent(state.premade.path)}&part=${encodeURIComponent(part.path)}&index=${idx}`;
+      $('tlTime').textContent = `${idx + 1} / ${part.frame_count}`;
+      setTimeline(ratio * 100);
+      return;
+    }
+    const c = activeClip();
+    if (!c || !c.dur) return;
+    const t = ratio * c.dur;
+    setTimeline(ratio * 100);
+    $('tlTime').textContent = `${t.toFixed(1)}s / ${c.dur.toFixed(1)}s`;
+    if (!state.useThumb) pv.currentTime = t;
+    else {
+      c.start = +t.toFixed(1);
+      $('start').value = String(c.start);
+      render();
+      refreshThumbFallback();
+    }
+  };
+  let dragging = false;
+  tlTrack.addEventListener('pointerdown', ev => { dragging = true; try { tlTrack.setPointerCapture(ev.pointerId); } catch {} scrub(ev); });
+  tlTrack.addEventListener('pointermove', ev => { if (dragging) scrub(ev); });
+  tlTrack.addEventListener('pointerup', () => { dragging = false; });
+  tlTrack.addEventListener('pointercancel', () => { dragging = false; });
+
+  $('buildBtn').onclick = build;
+  $('cancel').onclick = async () => { if (state.jobId) await fetch('/api/build/cancel/' + state.jobId, { method: 'POST' }); };
+
+  async function openFolder(path) {
+    try {
+      const res = await fetch('/api/open-folder', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path }) });
+      const d = await res.json();
+      if (!res.ok) toast(d.error || 'Could not open folder.');
+    } catch { toast('Could not open folder.'); }
+  }
+  $('useCurOut').onclick = () => { if (state.cwd) { $('outDir').value = state.cwd; toast('Output folder set to current directory'); } };
+  $('openOutDirBtn').onclick = () => openFolder($('outDir').value.trim());
+  $('openOutBtn').onclick = () => { if (state.lastResult) openFolder(state.lastResult.path); };
+  $('copyShaBtn').onclick = async () => {
+    if (!state.lastResult) return;
+    try { await navigator.clipboard.writeText(state.lastResult.sha256); toast('SHA-256 copied'); } catch { toast('Clipboard unavailable'); }
+  };
+  $('copyLogBtn').onclick = async () => {
+    try { await navigator.clipboard.writeText($('log').innerText); toast('Logs copied'); } catch { toast('Clipboard unavailable'); }
+  };
+  $('clearLogBtn').onclick = () => { $('log').innerHTML = ''; };
+
+  document.addEventListener('input', save);
+  document.addEventListener('change', save);
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      if (!cvEl.classList.contains('hid')) return showCredits(false);
+      if (!kMod.classList.contains('hid')) return kMod.classList.add('hid');
+      if (!tPop.classList.contains('hid')) { setPop(false); tBtn.focus(); }
+      return;
+    }
+    if (!cvEl.classList.contains('hid')) return;
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); build(); return; }
+    if (/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName)) return;
+    if (e.code === 'Space' && !$('play').disabled) { e.preventDefault(); $('play').click(); }
+    else if (e.key.toLowerCase() === 'p' && !$('playSeq').disabled) { e.preventDefault(); $('playSeq').click(); }
+    else if (e.key.toLowerCase() === 'i' && !$('setStartBtn').disabled) { e.preventDefault(); $('setStartBtn').click(); }
+    else if (e.key === '?') { e.preventDefault(); kMod.classList.toggle('hid'); }
+  });
+
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  document.addEventListener('pointerdown', e => {
+    if (reduceMotion.matches || e.button > 0) return;
+    const el = e.target.closest('button:not(:disabled):not(.link-btn):not(.sw), .btn, .clip');
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const sz = Math.hypot(r.width, r.height) * 2.1;
+    const s = document.createElement('span');
+    s.className = 'm3-rip';
+    s.style.cssText = `width:${sz}px;height:${sz}px;left:${e.clientX - r.left - sz / 2}px;top:${e.clientY - r.top - sz / 2}px`;
+    el.appendChild(s);
+    s.addEventListener('animationend', () => s.remove(), { once: true });
+  }, { passive: true });
+
+  // Bootstrap
+  applyAccent('violet');
+  load();
+  applyTheme();
+  applyCutout();
+  render();
+  log('Boot Animation Studio (Desktop) ready. Select a video from Explorer or drop one to begin.');
+  initBackend();
 })();
