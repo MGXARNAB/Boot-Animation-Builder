@@ -110,7 +110,7 @@ HARDCODED_INSTALLER_CREDIT = "@mgxarnab"
 
 DEVELOPER_INFO = {
     "app_name": "Boot Animation Studio",
-    "version": "2.1.0",
+    "version": "2.3.0",
     "developer": "mgxarnab",
     "handle": "@mgxarnab",
     "instagram": "@aosp_arnab",
@@ -1757,6 +1757,17 @@ def serve_js():
     return resp
 
 
+@app.route("/LICENSE")
+def serve_license():
+    lic_file = BASE_DIR / "LICENSE"
+    if lic_file.is_file():
+        return send_file(lic_file, mimetype="text/plain; charset=utf-8", max_age=3600)
+    return Response(
+        "GNU General Public License v3.0 (GPL-3.0)\nhttps://www.gnu.org/licenses/gpl-3.0.en.html\n",
+        mimetype="text/plain; charset=utf-8",
+    )
+
+
 @app.route("/api/developer-avatar")
 def api_developer_avatar():
     """Serve local avatar.{png,jpg,jpeg,webp} if present, else a crisp SVG portrait."""
@@ -2116,10 +2127,10 @@ def api_build():
     mod_author = clean_prop_value(mp.get("author"), "Custom")
     mod_desc = clean_prop_value(mp.get("description"), "Custom KernelSU / Magisk boot animation module")
 
-    if not re.fullmatch(r"[A-Za-z0-9._-]+", mod_id):
-        return jsonify({"error": "Module ID may only contain letters, numbers, '.', '_', '-'."}), 400
-    if not mod_code.isdigit():
-        return jsonify({"error": "Version code must be a positive integer."}), 400
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", mod_id) or ".." in mod_id:
+        return jsonify({"error": "Module ID must start with a letter/number and only contain letters, numbers, '.', '_', '-' (no '..')."}), 400
+    if not mod_code.isdigit() or not (1 <= int(mod_code) <= 2147483647):
+        return jsonify({"error": "Version code must be a valid positive integer."}), 400
 
     out_name = sanitize_zip_filename(str(data.get("output_name", "")))
     output_path = out_dir.resolve() / out_name
@@ -2360,12 +2371,17 @@ def launch_ui_when_ready(port: int, app_mode: bool = False) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Boot Animation Studio (Desktop & Termux)")
+    parser = argparse.ArgumentParser(description="Boot Animation Studio (Desktop Edition)")
     parser.add_argument("--host", default="127.0.0.1", help="Bind host (use 0.0.0.0 for LAN)")
     parser.add_argument("--port", type=int, default=5050, help="Preferred port")
     parser.add_argument("--app", action="store_true", help="Launch in standalone Chromium/Brave/Edge window")
     parser.add_argument("--no-browser", action="store_true", help="Do not auto-open browser")
     args = parser.parse_args()
+
+    if is_termux():
+        print("\n[!] Termux is not supported — Boot Animation Studio is Desktop-only.")
+        print("    Please run on Debian, Ubuntu, or Linux Mint.\n")
+        raise SystemExit(1)
 
     sweep_orphaned_workdirs()
     port = find_free_port(args.host, args.port)
