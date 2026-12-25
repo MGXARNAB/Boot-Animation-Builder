@@ -348,7 +348,7 @@ class TestUIAccessibilityAndChristmasTheme(unittest.TestCase):
     def test_christmas_theme_rules_snow_safety_and_wcag_contrast(self):
         self.assertEqual(self.css.count("{"), self.css.count("}"))
         self.assertGreater(self.css.index(":root[data-theme=christmas]"), self.css.index(":root[data-accent=teal]"))
-        self.assertIn(":root[data-theme=christmas-light]", self.css)
+        self.assertIn(":root[data-theme=christmas-dark]", self.css)
         self.assertIn("pointer-events: none;", self.css.split(".snow-canvas")[1][:220])
         self.assertIn(".snow-canvas { display: none !important; }", self.css)
         self.assertNotIn("<audio", self.html.lower())
@@ -358,8 +358,8 @@ class TestUIAccessibilityAndChristmasTheme(unittest.TestCase):
         palettes = {
             "dark": ("#ece7f3", "#a49fb0", "#212029", "#2a145c", "#c8b6ff"),
             "light": ("#1b1922", "#595466", "#ffffff", "#ffffff", "#5e43a3"),
-            "christmas": ("#f6f2ea", "#a4bfb2", "#162820", "#260508", "#ff7a7a"),
-            "christmas-light": ("#14231c", "#4a6357", "#ffffff", "#ffffff", "#b81f30"),
+            "christmas": ("#1b251f", "#526158", "#fffdf9", "#ffffff", "#9e2336"),
+            "christmas-dark": ("#f5efe4", "#a6beb1", "#162820", "#ffffff", "#c4364a"),
         }
         for name, (tx, mu, s1, on_ac, ac) in palettes.items():
             self.assertGreaterEqual(_contrast_ratio(tx, s1), 7.0, f"{name} primary text contrast low")
