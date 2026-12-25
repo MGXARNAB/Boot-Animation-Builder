@@ -1,93 +1,113 @@
-# Boot Animation Builder
+# BootFrame Studio
 
-[![Version](https://img.shields.io/badge/version-2.3.0-7c4dff?style=for-the-badge)](https://github.com/MGXARNAB/Boot-Animation-Builder)
+[![Version](https://img.shields.io/badge/version-3.0.0-7c4dff?style=for-the-badge)](https://github.com/MGXARNAB/Boot-Animation-Builder)
 [![Web App](https://img.shields.io/badge/Web%20App-Launched-0b57d0?style=for-the-badge&logo=googlechrome&logoColor=white)](https://mgxarnab.github.io/Boot-Animation-Builder/web-edition/)
-[![Linux](https://img.shields.io/badge/Linux-Debian%20%7C%20Ubuntu%20%7C%20Mint-4caf50?style=for-the-badge&logo=linux&logoColor=white)](#linux-desktop-edition)
+[![Platforms](https://img.shields.io/badge/Platforms-Windows%2010%2F11%20%7C%20Linux-2eb872?style=for-the-badge)](#how-to-run)
+[![Christmas Theme](https://img.shields.io/badge/Christmas%20Theme-Live-c62839?style=for-the-badge)](#changelog)
 [![License](https://img.shields.io/badge/License-GPL--3.0-blue?style=for-the-badge)](LICENSE)
 
-A modern **Material 3** studio for building, previewing, and packaging verified **KernelSU / KernelSU Next / Magisk / APatch** Android boot animation modules.
+**BootFrame Studio** *(formerly Boot Animation Builder / Boot Animation Studio)* is a Material 3 studio for building, previewing, and packaging verified **KernelSU / KernelSU Next / Magisk / APatch** Android boot animation modules.
+
+> **Renamed & Holiday Update:** Now **BootFrame Studio** with native **Windows 10/11 + Linux** support, automatic v2.x settings/cache migration, and a toggleable **Christmas Theme** (*Festive Pine* & *Winter Snow* with optional reduced-motion-safe snowfall).
 
 ---
 
-## Web App (Launched!)
+## How to Run
 
-The zero-install **Browser / Web App** is now live — build boot animation modules directly on **Android, Windows, macOS, or Linux** with no Python, FFmpeg, or file uploads required.
+### Option 1: Web App *(Zero Setup — No Terminal Needed)*
 
-- **Launch Web App:** [Open Boot Animation Studio](https://mgxarnab.github.io/Boot-Animation-Builder/web-edition/)
-- **Web Edition Docs:** [Read the Web Edition README](web-edition/README.md)
-- **Repository:** [MGXARNAB/Boot-Animation-Builder](https://github.com/MGXARNAB/Boot-Animation-Builder)
+Works on **Android, Windows, macOS, and Linux** straight in Chrome, Brave, Edge, or Firefox:
+- **Open:** [BootFrame Studio Web App](https://mgxarnab.github.io/Boot-Animation-Builder/web-edition/) · [Web Edition Docs](web-edition/README.md)
 
-### How to Use the Web App
-1. Open the [Web App](https://mgxarnab.github.io/Boot-Animation-Builder/web-edition/) in Chrome, Brave, Edge, or Firefox.
-2. Pick up to 3 videos (**Intro → Video → Loop**), a premade `bootanimation.zip`, or a donor module ZIP.
-3. Adjust canvas size, FPS, scaling, and `desc.txt` template, then preview live.
-4. Tap **Build module** and download your ready-to-flash `.zip`.
+### Option 2: Windows 10 / 11 *(One-Command Setup)*
+
+1. Press **`Win + X`** and click **Terminal** (or **Windows PowerShell**).
+2. Copy, paste, and press **Enter** — it installs Python/FFmpeg if missing, downloads the app, and opens it for you:
+   ```powershell
+   irm https://raw.githubusercontent.com/MGXARNAB/Boot-Animation-Builder/main/scripts/install_windows.ps1 | iex
+   ```
+3. **To run again later:** Open `BootFrame-Studio\scripts\` and double-click **`start_windows.bat`** (or run `python bootframe.py --app`).
+
+### Option 3: Linux *(One-Command Setup — `apt`, `dnf`, `pacman`, `zypper`)*
+
+1. Open **Terminal** (`Ctrl + Alt + T`).
+2. Copy, paste, and press **Enter** (type your password if asked) — it installs missing packages and opens the app automatically:
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/MGXARNAB/Boot-Animation-Builder/main/scripts/install_linux.sh | bash
+   ```
+3. **To run again later:**
+   ```bash
+   cd BootFrame-Studio && ./scripts/start_linux.sh
+   ```
+
+> **Android / Termux Users:** Don't run the Python desktop app in Termux — use the [Web App](https://mgxarnab.github.io/Boot-Animation-Builder/web-edition/) instead.
 
 ---
 
 ## Key Features
 
-- **Multi-Clip Sequence Builder** — Combine up to 3 videos with automatic **Intro → Video → Loop** ordering, trim/pause/play-count controls, and single-clip Intro + Loop splitting.
-- **`desc.txt` Templates** — Standard (`p`), Complete Intro (`c + p`), Complete Intro & Video (`c + c + p`), or Custom directives with strict ASCII + Unix LF formatting.
-- **Premade & Donor ZIP Support** — Package existing `bootanimation.zip` files straight into `system/product/media/` (with optional `bootanimation-dark.zip`) and automatic `ZIP_STORED` + LF repair.
-- **Live Device Preview** — Accurate aspect-ratio device frame, display cutouts (Waterdrop, Center/Left Punch, Dual Pill, None), and trimmed playback.
-- **Material 3 UI** — Light, Dark, and AMOLED themes with full tonal accent palettes across Desktop, Tablet, and Mobile.
+- **Multi-Clip Builder** — Combine up to 3 videos (**Intro → Video → Loop**) with trim, pause, repeat, and single-clip Intro + Loop split controls.
+- **Premade & Donor ZIPs** — Package existing `bootanimation.zip` files with automatic `ZIP_STORED` and BOM/CRLF repair into `system/product/media/` (plus optional `bootanimation-dark.zip`).
+- **Safe `desc.txt` Templates** — Standard (`p`), Complete Intro (`c + p`), Complete All (`c + c + p`), or Custom directives with infinite-loop bootloop protection.
+- **Live Preview & Themes** — Proportional preview with device cutouts, timeline scrubber, responsive layout, and Light / Dark / AMOLED / **Christmas** themes.
 
 ---
 
-## Linux Desktop Edition
+## Project Structure
 
-Best for high-resolution or long PNG animations using native multi-threaded **FFmpeg**.
-
-- **Supported OS:** Debian, Ubuntu, Linux Mint (`apt`-based Linux)
-- **Dependencies:** Installed automatically (Python 3, Flask, Pillow, FFmpeg/FFprobe, ZIP/UnZIP, `xdg-utils`, Chromium)
-
-> **Android / Termux Users:** Do **not** run the Python desktop app in Termux (unsupported). Use the [Web App](https://mgxarnab.github.io/Boot-Animation-Builder/web-edition/) directly in your browser instead.
-
-### One-Command Setup
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/MGXARNAB/Boot-Animation-Builder/main/installer.sh | bash
-```
-
-### Direct Python Installer *(if Python 3 is already installed)*
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/MGXARNAB/Boot-Animation-Builder/main/installer.py | python3
-```
-
-### Run Again Later
-
-```bash
-cd Boot-Animation-Builder && python3 app.py --app
+```text
+BootFrame-Studio/
+├── bootframe.py            # Main launcher
+├── app.py                  # Legacy shim -> bootframe.py
+├── installer.sh            # Legacy shim -> scripts/install_linux.sh
+├── installer.py            # Legacy shim -> scripts/install.py
+├── pyproject.toml          # Python package configuration
+├── README.md
+├── docs/
+│   └── CHANGELOG.md
+├── scripts/
+│   ├── install.py          # Cross-platform installer
+│   ├── install_linux.sh    # Linux one-command setup
+│   ├── install_windows.ps1 # Windows one-command setup
+│   ├── start_linux.sh      # Linux launcher
+│   └── start_windows.bat   # Windows launcher
+├── src/
+│   └── bootframe/
+│       ├── __init__.py
+│       ├── __main__.py
+│       └── server.py       # Flask backend & FFmpeg pipeline
+├── tests/
+│   └── test_bootframe.py   # Automated test suite
+└── ui/
+    ├── index.html
+    ├── style.css
+    └── app.js
 ```
 
 ---
 
 ## Changelog
 
-### Desktop Edition `v2.3.0` — Desktop Studio & Turbo Backend
-- **3-Pane Desktop Shell:** Full-viewport `100vh` studio workspace (**Media & Sequence**, **Stage & Console**, **Output & Module**) with a dedicated command bar, theme/accent popover, shortcuts modal (`?`), and `<900px` desktop-only gate.
-- **Refined Studio UI:** Dot-grid preview canvas with sculpted hardware bezel, live `Crop / Fit / Fill` scaling preview, interactive timeline scrubber, M3 segmented toggles, and spring motion.
-- **Turbo Backend Engine:** Added Linux `/dev/shm` RAM staging, parallel single-clip FFmpeg chunking, single-pass `ZIP_STORED` packing with CRC reuse and inline SHA-256, and cached open-ZIP frame previews.
-- **Hardened & Clean:** Startup Termux block in `app.py`, stricter `module.prop` ID/versionCode validation, `/LICENSE` route, and fixed intro-split input clamping.
+### Desktop Edition `v3.0.0` — BootFrame Studio, Windows Support & Christmas Theme
+- **Renamed to BootFrame Studio:** Platform-neutral rebrand with clean `src/` + `scripts/` + `ui/` + `docs/` + `tests/` structure and non-destructive v2.x settings/cache migration.
+- **Christmas Theme:** Toggleable **Festive Pine** and **Winter Snow** palettes via the topbar snowflake button, candy-cane build bar, WCAG AA contrast, and optional click-through snowfall (silent, `prefers-reduced-motion` aware).
+- **Windows 10/11 & Multi-Distro Linux:** Added Windows PowerShell + batch scripts and multi-distro Linux setup (`winget`/portable FFmpeg + `apt`/`dnf`/`pacman`/`zypper`).
+- **Fixes & Hardening:** Blocked `c 0` infinite loops, tightened CSRF/origin checks, fixed ZIP handle leaks and Windows port binding, aborted sibling FFmpeg workers on error, added SSE resume, improved mobile/accessibility support, and added automated tests.
 
-### Web Edition `v1.1.0` — Faster Rendering, M3 Motion & Hardening
-- **Faster Frame Rendering:** Sequential decoding + parallel Web Workers with single-decoder reuse and mobile memory caps to prevent Android crashes.
-- **M3 Expressive Motion:** Spring physics across UI controls, pill-to-squircle press morphing, ink ripples, and a shimmering build progress bar.
-- **Accurate Preview & Safer Uploads:** Pure-black proportional preview, video vs. premade ZIP mutual-exclusion lock, and donor module support.
-- **Security & Fixes:** Streaming ZIP-bomb limits, duplicate/path checks, risky donor script warnings, and fixes for preset saving and tab flicker.
+### Desktop Edition `v2.3.0` — Desktop Studio & Turbo Backend
+- 3-pane desktop shell, dot-grid preview canvas, timeline scrubber, M3 segmented toggles, parallel FFmpeg rendering, single-pass `ZIP_STORED` packing, and stricter `module.prop` validation.
+
+### Web Edition `v1.1.0` — Faster Rendering & Hardening
+- Parallel Web Worker rendering, M3 Expressive spring motion, proportional preview, premade/video lock, and ZIP-bomb/path safety checks.
 
 ---
 
 ## Disclaimer
 
-> Your warranty is now void. We are NOT responsible for bricked devices, bootloops, corrupted partitions, or dead SD cards. Always make a backup before flashing any KernelSU, Magisk, or APatch module.
-
----
+> Your warranty is now void. We are NOT responsible for bricked devices, bootloops, corrupted partitions, or dead SD cards. Back up before flashing any KernelSU, Magisk, or APatch module.
 
 ## Credits & License
 
-- **Original Author:** [@mgxarnab](https://github.com/MGXARNAB) · Instagram: [@aosp_arnab](https://instagram.com/aosp_arnab)
+- **Author:** [@mgxarnab](https://github.com/MGXARNAB) · Instagram: [@aosp_arnab](https://instagram.com/aosp_arnab)
 - **Web Edition Porter:** **Cyber** · Telegram: [@CYBER6756](https://t.me/CYBER6756)
 - **License:** [GNU General Public License v3.0 (GPL-3.0)](LICENSE)

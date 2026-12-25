@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bootframe-studio"
+version = "3.0.0"
+description = "Cross-platform Android KernelSU / Magisk boot animation studio powered by Flask and parallel FFmpeg."
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "GPL-3.0-or-later"}
+authors = [
+  {name = "mgxarnab"}
+]
+dependencies = [
+  "flask>=2.3",
+  "werkzeug>=2.3",
+]
+
+[project.scripts]
+bootframe-studio = "bootframe.server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
