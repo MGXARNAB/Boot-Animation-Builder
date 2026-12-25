@@ -6,10 +6,13 @@
 # ==============================================================================
 
 $ErrorActionPreference = "Stop"
+try {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 -bor [Net.ServicePointManager]::SecurityProtocol
+} catch {}
 
-$RepoOwner = "MGXARNAB"
-$RepoName  = "Boot-Animation-Builder"
-$Branch    = "main"
+$RepoOwner    = "MGXARNAB"
+$RepoName     = "Boot-Animation-Builder"
+$Branch       = "main"
 $InstallerUrl = "https://raw.githubusercontent.com/$RepoOwner/$RepoName/$Branch/scripts/install.py"
 
 Write-Host ""
@@ -19,17 +22,20 @@ Write-Host "  ----------------------------------------------------------" -Foreg
 function Get-PythonCmd {
     foreach ($cand in @("python", "python3", "py")) {
         $cmd = Get-Command $cand -ErrorAction SilentlyContinue
-        if ($cmd) {
-            try {
-                if ($cand -eq "py") {
-                    & py -3 -c "import sys; assert sys.version_info >= (3, 10)" 2>$null
-                    if ($LASTEXITCODE -eq 0) { return @("py", "-3") }
-                } else {
-                    & $cand -c "import sys; assert sys.version_info >= (3, 10)" 2>$null
-                    if ($LASTEXITCODE -eq 0) { return @($cand) }
+        if (-not $cmd) { continue }
+        try {
+            if ($cand -eq "py") {
+                & py -3 -c "import sys; assert sys.version_info >= (3, 10)" 2>$null
+                if ($LASTEXITCODE -eq 0) {
+                    return @{ Exe = "py"; Args = @("-3") }
                 }
-            } catch {}
-        }
+            } else {
+                & $cand -c "import sys; assert sys.version_info >= (3, 10)" 2>$null
+                if ($LASTEXITCODE -eq 0) {
+                    return @{ Exe = $cand; Args = @() }
+                }
+            }
+        } catch {}
     }
     return $null
 }
@@ -47,20 +53,18 @@ if (-not $Py) {
 
 if (-not $Py) {
     Write-Host "  [ERROR] Python 3.10+ is required. Install from https://www.python.org/downloads/ (check 'Add Python to PATH')." -ForegroundColor Red
-    exit 1
+    return
 }
 
-Write-Host "  [ OK ] Using Python: $($Py -join ' ')" -ForegroundColor Green
+$DisplayCmd = (@($Py.Exe) + @($Py.Args)) -join " "
+Write-Host "  [ OK ] Using Python: $DisplayCmd" -ForegroundColor Green
 
 $LocalScript = if ($PSScriptRoot) { Join-Path $PSScriptRoot "install.py" } else { "" }
 if ($LocalScript -and (Test-Path $LocalScript)) {
     Write-Host "  > Launching local scripts/install.py..." -ForegroundColor Cyan
-    if ($Py.Length -gt 1) {
-        & $Py[0] $Py[1] $LocalScript @args
-    } else {
-        & $Py[0] $LocalScript @args
-    }
-    exit $LASTEXITCODE
+    $RunArgs = @($Py.Args) + @($LocalScript) + @($args)
+    & $Py.Exe @RunArgs
+    return
 }
 
 $TmpFile = Join-Path $env:TEMP ("bootframe-install-" + [System.Guid]::NewGuid().ToString("N").Substring(0, 8) + ".py")
@@ -68,12 +72,8 @@ try {
     Write-Host "  > Fetching scripts/install.py from $RepoOwner/$RepoName..." -ForegroundColor Cyan
     Invoke-WebRequest -Uri $InstallerUrl -OutFile $TmpFile -UseBasicParsing
     Write-Host "  > Launching install.py..." -ForegroundColor Cyan
-    if ($Py.Length -gt 1) {
-        & $Py[0] $Py[1] $TmpFile @args
-    } else {
-        & $Py[0] $TmpFile @args
-    }
-    exit $LASTEXITCODE
+    $RunArgs = @($Py.Args) + @($TmpFile) + @($args)
+    & $Py.Exe @RunArgs
 } finally {
     if (Test-Path $TmpFile) { Remove-Item $TmpFile -Force -ErrorAction SilentlyContinue }
 }
