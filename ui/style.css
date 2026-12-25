@@ -1,6 +1,7 @@
 /* ============================================================================
-   Boot Animation Studio — Desktop Edition (Material 3 Expressive)
-   Full-viewport 3-pane desktop shell · Solid tonal elevation · Spring physics
+   BootFrame Studio — Material 3 Expressive Workspace
+   Adaptive 3-pane desktop & mobile-friendly layout · Solid tonal elevation
+   Includes High-Contrast Christmas Pine & Winter Snow Themes
    ============================================================================ */
 
 :root {
@@ -9,9 +10,9 @@
   --s1: #212029;
   --s2: #2b2935;
   --tx: #ece7f3;
-  --mu: #9893a3;
+  --mu: #a49fb0;
   --ac: #c8b6ff;
-  --on: #321b68;
+  --on: #2a145c;
   --ol: #3c3949;
   --dot: #292735;
   --er: #f2b8b5;
@@ -44,7 +45,7 @@
 /* Themes & Accent Seeds */
 :root[data-theme=light] {
   --bg: #efecf5; --pane: #f7f5fb; --s1: #ffffff; --s2: #eee9f6; --tx: #1b1922;
-  --mu: #645f70; --ac: #5e43a3; --on: #ffffff; --ol: #cfc9db; --dot: #d6cfe2;
+  --mu: #595466; --ac: #5e43a3; --on: #ffffff; --ol: #cfc9db; --dot: #d6cfe2;
   --er: #b3261e; --ok: #15733a; --wn: #8a5600; --sel: #e7dff5; --code: #f3effa;
 }
 :root[data-accent=blue]  { --bg: #0f1218; --pane: #161a22; --s1: #1e232e; --s2: #272e3c; --ol: #394254; --dot: #262e3d; --ac: #9fc5ff; --on: #042b66; --sel: #1e2e47; --code: #0a0d12; }
@@ -65,6 +66,74 @@
 :root[data-theme=amoled][data-accent=rose]  { --s2: #1c1317; --ol: #34242b; --sel: #2d141e; }
 :root[data-theme=amoled][data-accent=amber] { --s2: #1b1710; --ol: #332c20; --sel: #2b210e; }
 :root[data-theme=amoled][data-accent=teal]  { --s2: #111b1a; --ol: #223332; --sel: #0e2826; }
+
+/* Tasteful High-Contrast Christmas Themes (always override accent seeds) */
+:root[data-theme=christmas] {
+  --bg: #0a1410;
+  --pane: #101e18;
+  --s1: #162820;
+  --s2: #1e352b;
+  --tx: #f6f2ea;
+  --mu: #a4bfb2;
+  --ac: #ff7a7a;
+  --on: #260508;
+  --ol: #2c4c3f;
+  --dot: #203b30;
+  --er: #ff9a9a;
+  --ok: #72e8a2;
+  --wn: #ffd166;
+  --sel: #372026;
+  --code: #07100c;
+  --xmas-gold: #ffd470;
+  --xmas-pine: #2eb872;
+}
+
+:root[data-theme=christmas-light] {
+  --bg: #edf4f0;
+  --pane: #f7fbf9;
+  --s1: #ffffff;
+  --s2: #e7f1ec;
+  --tx: #14231c;
+  --mu: #4a6357;
+  --ac: #b81f30;
+  --on: #ffffff;
+  --ol: #c0d6ca;
+  --dot: #cce0d5;
+  --er: #b3261e;
+  --ok: #13703d;
+  --wn: #8c5a00;
+  --sel: #fce4e7;
+  --code: #f0f6f3;
+  --xmas-gold: #8c5e00;
+  --xmas-pine: #167a4b;
+}
+
+/* Snowfall Canvas Overlay (strictly non-interactive, never blocks clicks) */
+.snow-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 45;
+  opacity: .75;
+}
+
+/* Accessibility Skip Link */
+.skip-link {
+  position: fixed;
+  top: -60px;
+  left: 12px;
+  z-index: 250;
+  background: var(--ac);
+  color: var(--on);
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: top var(--m3-t-fx-fast) var(--m3-effects);
+}
+.skip-link:focus { top: 10px; }
 
 /* Base Reset */
 *, *::before, *::after { box-sizing: border-box; }
@@ -87,60 +156,65 @@ body {
 ::-webkit-scrollbar-thumb { background: var(--ol); border-radius: 8px; }
 * { scrollbar-width: thin; scrollbar-color: var(--ol) transparent; }
 
-/* Desktop Gate (shown only if viewport < 900px) */
-.desktop-gate { display: none; }
-@media (max-width: 899px) {
-  .desktop-gate {
-    position: fixed;
-    inset: 0;
-    z-index: 200;
-    background: var(--bg);
-    display: grid;
-    place-items: center;
-    padding: 24px;
-  }
-  .gate-card {
-    max-width: 380px;
-    text-align: center;
-    background: var(--s1);
-    border: 1px solid var(--ol);
-    border-radius: 22px;
-    padding: 28px 24px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 10px;
-  }
-  .gate-card h2 { margin: 4px 0 0; font-size: 18px; }
-  .gate-card p { margin: 0; line-height: 1.5; }
-}
-
 /* Icons */
 .ic { width: 1.15em; height: 1.15em; flex: none; vertical-align: -.2em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 button .ic, .btn .ic { margin-right: 4px; }
 .x .ic, .logo .ic, .icon-sm .ic, .mini .ic, .icon-btn .ic { margin: 0; }
 .chips .ic { margin-right: 5px; width: 1.05em; }
 .logo .ic { width: 17px; height: 17px; }
-.logo.lg { width: 48px; height: 48px; border-radius: 16px; }
-.logo.lg .ic { width: 24px; height: 24px; }
 
-/* Desktop Command Bar */
+/* Studio Command Bar */
 .topbar {
-  flex: 0 0 var(--hh);
+  flex: 0 0 auto;
+  min-height: var(--hh);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  padding: 0 16px;
+  gap: 12px;
+  padding: 8px 16px;
   background: var(--pane);
   border-bottom: 1px solid var(--ol);
+  position: relative;
   z-index: 30;
 }
+
+/* Tasteful Festive Hairline Accent in Christmas Modes */
+:root[data-theme=christmas] .topbar::before,
+:root[data-theme=christmas-light] .topbar::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: repeating-linear-gradient(
+    90deg,
+    #d62839 0 28px,
+    #f4c44e 28px 56px,
+    #25a265 56px 84px,
+    #70c8e8 84px 112px
+  );
+  opacity: .9;
+}
+:root[data-theme=christmas] .logo,
+:root[data-theme=christmas-light] .logo {
+  box-shadow: 0 0 12px color-mix(in srgb, var(--ac) 40%, transparent);
+}
+:root[data-theme=christmas] .pane-head {
+  background: linear-gradient(90deg, var(--s1), color-mix(in srgb, var(--xmas-pine) 8%, var(--s1)));
+}
+:root[data-theme=christmas] .card h2 {
+  color: var(--xmas-gold);
+}
+:root[data-theme=christmas-light] .card h2 {
+  color: var(--ac);
+}
+
 .brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
 .brand-copy { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
-.brand-row { display: flex; align-items: center; gap: 8px; }
+.brand-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .brand h1 { font-size: 15px; font-weight: 750; letter-spacing: -.015em; margin: 0; white-space: nowrap; }
-.brand small { color: var(--mu); font-size: 11.5px; margin-top: 1px; white-space: nowrap; }
+.brand small { color: var(--mu); font-size: 11.5px; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .desk-tag {
   font-size: 10px;
   font-weight: 700;
@@ -149,6 +223,16 @@ button .ic, .btn .ic { margin-right: 4px; }
   border-radius: 6px;
   background: var(--sel);
   color: var(--ac);
+}
+.xmas-tag {
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: .07em;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--xmas-gold, #ffd166) 20%, transparent);
+  color: var(--xmas-gold, #ffd166);
+  border: 1px solid color-mix(in srgb, var(--xmas-gold, #ffd166) 45%, transparent);
 }
 .logo {
   display: grid;
@@ -180,6 +264,11 @@ button .ic, .btn .ic { margin-right: 4px; }
 .bar-div { width: 1px; height: 22px; background: var(--ol); margin: 0 2px; }
 
 .icon-btn { width: 36px; height: 36px; min-height: 36px; padding: 0; border-radius: 11px; }
+#xmasBtn.on-xmas {
+  background: color-mix(in srgb, var(--ac) 22%, var(--s2));
+  color: var(--ac);
+  border: 1px solid color-mix(in srgb, var(--ac) 50%, transparent);
+}
 #buildBtn { min-height: 36px; padding: 0 18px; box-shadow: 0 2px 8px #0004; }
 #buildBtn:not(:disabled):hover { filter: brightness(1.08); transform: translateY(-1px); }
 body.is-building #buildBtn { border-radius: 12px; }
@@ -190,7 +279,7 @@ body.is-building #buildBtn { border-radius: 12px; }
   position: absolute;
   right: 0;
   top: calc(100% + 8px);
-  width: 264px;
+  width: 268px;
   background: var(--s1);
   border: 1px solid var(--ol);
   border-radius: 18px;
@@ -232,7 +321,7 @@ body.is-building #buildBtn { border-radius: 12px; }
   text-align: center;
 }
 
-/* Full-Height 3-Pane Desktop Grid */
+/* Full-Height 3-Pane Desktop Grid + Responsive Tablet/Mobile Flow */
 .desk-grid {
   flex: 1;
   min-height: 0;
@@ -279,6 +368,38 @@ body.is-building #buildBtn { border-radius: 12px; }
   padding: 12px;
 }
 
+/* Responsive Breakpoints (Tablet & Mobile / Split-Screen Windows) */
+@media (max-width: 1099px) {
+  html, body { height: auto; min-height: 100%; }
+  body { overflow-y: auto; overflow-x: hidden; }
+  .topbar { flex-wrap: wrap; position: sticky; top: 0; }
+  .brand small { display: none; }
+  .desk-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    overflow: visible;
+  }
+  .pane { overflow: visible; }
+  .pane-scroll { overflow: visible; }
+  .pane[data-pane="settings"] { grid-column: 1 / -1; }
+}
+
+@media (max-width: 760px) {
+  .topbar { padding: 8px 12px; gap: 8px; }
+  .status-pill { display: none; }
+  .cmd-actions { width: 100%; justify-content: flex-end; flex-wrap: wrap; }
+  #buildBtn { flex: 1; min-width: 150px; }
+  .desk-grid {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 8px;
+    gap: 8px;
+  }
+  .pane[data-pane="settings"] { grid-column: auto; }
+  .transport-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hero { flex-direction: column; align-items: flex-start; }
+  .facts li { flex-direction: column; gap: 4px; }
+  .facts span { text-align: left; }
+}
+
 /* Cards */
 .card {
   background: var(--s1);
@@ -317,7 +438,7 @@ body.is-building #buildBtn { border-radius: 12px; }
 @keyframes m3-pop { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
 
 /* Inputs, Buttons & Connected Segmented Toggles */
-label { display: block; font-size: 11.5px; color: var(--mu); margin: 8px 0 3px; }
+label, .field-label { display: block; font-size: 11.5px; color: var(--mu); margin: 8px 0 3px; }
 label:has(> input[type=checkbox]) {
   display: flex;
   align-items: center;
@@ -378,7 +499,7 @@ button.icon-sm { min-height: 36px; padding: 0 10px; flex: none; border-radius: 1
 button.mini { min-height: 26px; width: 26px; padding: 0; border-radius: 50%; }
 button.on-pill { background: var(--ac); color: var(--on); }
 
-/* Segmented Control (Distinct Desktop Studio Widget) */
+/* Segmented Control */
 .seg {
   display: flex;
   gap: 3px;
@@ -460,6 +581,7 @@ button.on-pill { background: var(--ac); color: var(--on); }
   transition: transform var(--m3-t-default) var(--m3-spatial-default), border-radius var(--m3-t-default) var(--m3-spatial-default), background var(--m3-t-fx) var(--m3-effects), border-color var(--m3-t-fx) var(--m3-effects);
 }
 .drop.o { border-color: var(--ac); border-style: solid; background: var(--sel); transform: scale(1.015); border-radius: 18px; }
+body.is-building .drop { opacity: .45; pointer-events: none; }
 
 /* Center Stage: Dot-Grid Studio Canvas + Sculpted Phone Bezel */
 .stage-card { display: flex; flex-direction: column; gap: 10px; }
@@ -472,8 +594,9 @@ button.on-pill { background: var(--ac); color: var(--on); }
   background-color: var(--code);
   background-image: radial-gradient(var(--dot) 1.25px, transparent 1.25px);
   background-size: 18px 18px;
+  overflow: hidden;
 }
-.phone-shell { position: relative; display: flex; align-items: center; justify-content: center; }
+.phone-shell { position: relative; display: flex; align-items: center; justify-content: center; max-width: 100%; }
 .hw {
   position: absolute;
   right: -3.5px;
@@ -493,8 +616,13 @@ button.on-pill { background: var(--ac); color: var(--on); }
   overflow: hidden;
   position: relative;
   height: min(46vh, 430px);
+  max-height: min(46vh, 430px);
   max-width: 100%;
   box-shadow: 0 12px 32px #0008;
+}
+.phone.landscape {
+  height: auto;
+  width: min(100%, 440px);
 }
 .phone video, .phone img { width: 100%; height: 100%; display: block; background: #000; }
 .cut {
@@ -600,7 +728,18 @@ body.is-building .bar i::after {
   background: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--on) 35%, white) 50%, transparent 100%);
   animation: m3-shimmer 1.1s linear infinite;
 }
+:root[data-theme=christmas] body.is-building .bar i,
+:root[data-theme=christmas-light] body.is-building .bar i {
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--ac) 0 10px,
+    #fff5f5 10px 20px
+  );
+  background-size: 28px 28px;
+  animation: xmas-candy .65s linear infinite;
+}
 @keyframes m3-shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+@keyframes xmas-candy { from { background-position: 0 0; } to { background-position: 28px 0; } }
 
 /* Shortcuts Dialog */
 .dialog-back {
@@ -721,5 +860,5 @@ code { background: var(--s2); padding: 1px 6px; border-radius: 6px; font-size: 1
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
-  .m3-rip { display: none !important; }
+  .m3-rip, .snow-canvas { display: none !important; }
 }

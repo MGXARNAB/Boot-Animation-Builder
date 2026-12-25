@@ -2,9 +2,11 @@
   'use strict';
 
   const $ = id => document.getElementById(id);
-  const PREF_KEY = 'bas_desktop_v2_prefs';
+  const PREF_KEY = 'bootframe_studio_prefs_v1';
+  const LEGACY_PREF_KEY = 'bas_desktop_v2_prefs';
   const ORD = { intro: 0, video: 1, loop: 2 };
-  const ALLOWED_THEMES = new Set(['auto', 'dark', 'light', 'amoled']);
+  const ALLOWED_THEMES = new Set(['auto', 'dark', 'light', 'amoled', 'christmas', 'christmas-light']);
+  const XMAS_THEMES = new Set(['christmas', 'christmas-light']);
   const ALLOWED_ACCENTS = new Set(['violet', 'blue', 'green', 'rose', 'amber', 'teal']);
   const FIT_MAP = { crop: 'cover', fit: 'contain', stretch: 'fill' };
   const IC = n => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
@@ -36,6 +38,9 @@
     premadeErrors: 0,
     buildT0: 0,
     elapsedTimer: null,
+    prevNonXmasTheme: 'dark',
+    pendingMetaHandler: null,
+    lastFocus: null,
   };
 
   let toastTimer = null;
@@ -45,6 +50,14 @@
     el.classList.add('show');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.remove('show'), 2500);
+  }
+
+  async function safeJson(res) {
+    try {
+      return await res.json();
+    } catch {
+      return { error: res.statusText || `HTTP ${res.status}` };
+    }
   }
 
   function log(msg, level = '') {
@@ -61,6 +74,7 @@
   function prog(pct, label, stepText) {
     const p = Math.max(0, Math.min(100, pct));
     $('pb').style.width = p + '%';
+    $('pbWrap').setAttribute('aria-valuenow', String(Math.round(p)));
     if (label !== undefined) $('stage').textContent = label;
     if (stepText !== undefined) $('stepBadge').textContent = stepText;
   }
@@ -76,8 +90,17 @@
   function syncSeg(segId, inputId, val) {
     $(inputId).value = val;
     document.querySelectorAll(`#${segId} button`).forEach(b => {
-      b.classList.toggle('on', b.dataset.v === val);
+      const on = b.dataset.v === val;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', String(on));
     });
+  }
+
+  function syncPresetSelect() {
+    const val = `${W()}x${H()}`;
+    const opts = [...$('preset').options];
+    if (opts.some(o => o.value === val)) $('preset').value = val;
+    else if (opts.some(o => o.value === 'custom')) $('preset').value = 'custom';
   }
 
   function baseClips() {
@@ -87,19 +110,25 @@
       .map((e, k) => ({ ...e.c, part: 'part' + k }));
   }
 
+  function computeSplitIntroSec(c) {
+    if (!c || c.role !== 'loop' || c.len < 2 || !$('split').checked) return 0;
+    const maxLen = !c.pad && c.dur > 0 ? Math.min(c.len, Math.max(1, c.dur - c.start - 0.05)) : c.len;
+    if (maxLen <= 1) return 0;
+    const n = Math.min(Math.floor(maxLen - 0.05) || 1, c.len - 1, Math.max(1, +$('introLen').value || 1));
+    if (c.pad || !c.dur || c.start + n < c.dur - 0.05) return n;
+    return 0;
+  }
+
   function orderedClips() {
     const o = baseClips();
     const c = o[0];
-    if (o.length === 1 && c.role === 'loop' && c.len >= 2 && $('split').checked) {
-      const maxLen = !c.pad && c.dur > 0 ? Math.min(c.len, Math.max(1, c.dur - c.start - 0.05)) : c.len;
-      if (maxLen > 1) {
-        const n = Math.min(Math.floor(maxLen - 0.05) || 1, c.len - 1, Math.max(1, +$('introLen').value || 1));
-        if (c.pad || !c.dur || c.start + n < c.dur - 0.05) {
-          return [
-            { ...c, role: 'intro', part: 'part0', count: 1, len: n },
-            { ...c, role: 'loop', part: 'part1', start: c.start + n, len: c.len - n },
-          ];
-        }
+    if (o.length === 1) {
+      const n = computeSplitIntroSec(c);
+      if (n > 0) {
+        return [
+          { ...c, role: 'intro', part: 'part0', count: 1, len: n },
+          { ...c, role: 'loop', part: 'part1', start: c.start + n, len: c.len - n, ptype: 'p' },
+        ];
       }
     }
     return o;
@@ -109,9 +138,11 @@
     const tpl = $('tpl').value;
     const isLoop = c.role === 'loop';
     let t = 'p';
-    if (tpl === 'complete_intro') t = c.role === 'intro' ? 'c' : 'p';
-    else if (tpl === 'complete_all') t = isLoop ? 'p' : 'c';
-    else if (tpl === 'custom') t = c.ptype === 'c' ? 'c' : 'p';
+    if (!isLoop) {
+      if (tpl === 'complete_intro') t = c.role === 'intro' ? 'c' : 'p';
+      else if (tpl === 'complete_all') t = 'c';
+      else if (tpl === 'custom') t = c.ptype === 'c' ? 'c' : 'p';
+    }
     return `${t} ${isLoop ? 0 : c.count} ${c.pause} ${c.part}`;
   }
 
@@ -135,6 +166,7 @@
     const clamped = Math.max(0, Math.min(100, Number.isFinite(pct) ? pct : 0));
     $('tlFill').style.width = clamped + '%';
     $('tlHead').style.left = clamped + '%';
+    $('tlTrack').setAttribute('aria-valuenow', String(Math.round(clamped)));
   }
 
   function updateTimelineWin() {
@@ -192,10 +224,15 @@
       $('list').appendChild(d);
     });
 
+    const curClip = activeClip();
     const totalF = o.reduce((a, c) => a + nFrames(c), 0);
     $('desc').textContent = descText();
     $('frames').textContent = totalF + ' frames';
     $('typeWrap').classList.toggle('hid', $('tpl').value !== 'custom');
+    if (curClip) {
+      $('ptype').disabled = curClip.role === 'loop';
+      if (curClip.role === 'loop') $('ptype').value = 'p';
+    }
     $('qWrap').classList.toggle('hid', $('fmt').value !== 'jpg');
     $('pngWrap').classList.toggle('hid', $('fmt').value !== 'png');
 
@@ -223,6 +260,7 @@
       $('desc').textContent = P.desc_txt + '\n';
       $('frames').textContent = P.total_frames + ' frames';
       $('phone').style.aspectRatio = P.width + '/' + P.height;
+      $('phone').classList.toggle('landscape', P.width > P.height);
       $('dim').textContent = `${P.width}\u00d7${P.height} \u00b7 ${P.fps} FPS \u00b7 PREMADE`;
       $('pv').classList.add('hid');
       $('pi').classList.remove('hid');
@@ -234,9 +272,11 @@
       $('buildBtn').disabled = state.busy;
       $('buildBtn').textContent = state.busy ? 'Building\u2026' : 'Build premade module';
     } else {
-      const hasClip = !!activeClip();
-      $('phone').style.aspectRatio = W() + '/' + H();
-      $('dim').textContent = `${W()}\u00d7${H()} \u00b7 ${fps()} FPS \u00b7 ${$('scale').value.toUpperCase()}`;
+      const hasClip = !!curClip;
+      const cw = W(), ch = H();
+      $('phone').style.aspectRatio = cw + '/' + ch;
+      $('phone').classList.toggle('landscape', cw > ch);
+      $('dim').textContent = `${cw}\u00d7${ch} \u00b7 ${fps()} FPS \u00b7 ${$('scale').value.toUpperCase()}`;
       const fit = FIT_MAP[$('scale').value] || 'cover';
       $('pv').style.objectFit = fit;
       $('pi').style.objectFit = fit;
@@ -276,6 +316,10 @@
     setPlayBtn(false);
 
     const v = $('pv');
+    if (state.pendingMetaHandler) {
+      v.removeEventListener('loadedmetadata', state.pendingMetaHandler);
+      state.pendingMetaHandler = null;
+    }
     v.pause();
     if (!c) {
       v.removeAttribute('src');
@@ -296,16 +340,35 @@
     $('count').value = c.role === 'loop' ? 0 : c.count;
     $('count').disabled = c.role === 'loop';
     $('pause').value = c.pause;
-    $('ptype').value = c.ptype;
+    $('ptype').value = c.role === 'loop' ? 'p' : c.ptype;
+    $('ptype').disabled = c.role === 'loop';
     $('pad').checked = c.pad;
 
     const srcUrl = `/api/video-preview?path=${encodeURIComponent(c.path)}`;
+    const seekSafe = () => {
+      if (activeClip()?.id !== c.id) return;
+      if (!c.dur && Number.isFinite(v.duration) && v.duration > 0) {
+        c.dur = +v.duration.toFixed(2);
+        updateTimelineWin();
+      }
+      try {
+        v.currentTime = Math.max(0, c.start || 0);
+      } catch {}
+    };
+
     if (v.dataset.id !== c.id) {
       v.src = srcUrl;
       v.dataset.id = c.id;
+      state.pendingMetaHandler = seekSafe;
+      v.addEventListener('loadedmetadata', seekSafe, { once: true });
       v.load();
+    } else if (v.readyState >= 1) {
+      seekSafe();
+    } else {
+      state.pendingMetaHandler = seekSafe;
+      v.addEventListener('loadedmetadata', seekSafe, { once: true });
     }
-    v.currentTime = c.start || 0;
+
     $('tlLabel').textContent = c.name;
     $('tlTime').textContent = `${(c.start || 0).toFixed(1)}s / ${(c.dur || 0).toFixed(1)}s`;
     setTimeline(c.dur > 0 ? ((c.start || 0) / c.dur) * 100 : 0);
@@ -394,7 +457,8 @@
     if (!target) return stopSequence();
     const v = $('pv');
     const go = () => {
-      v.currentTime = target.start || 0;
+      if (!state.seqPlaying || activeClip()?.id !== target.id) return;
+      try { v.currentTime = target.start || 0; } catch {}
       v.play().then(() => setPlayBtn(true)).catch(() => setPlayBtn(false));
     };
     if (state.actId !== target.id) {
@@ -410,9 +474,8 @@
   function advanceSeq(v, c) {
     const o = baseClips();
     const idx = o.findIndex(k => k.id === c.id);
-    const isSingleSplit = o.length === 1 && c.role === 'loop' && c.len >= 2 && $('split').checked;
-    if (isSingleSplit) {
-      const introN = Math.max(1, Math.min(c.len - 1, +$('introLen').value || 1));
+    const introN = o.length === 1 ? computeSplitIntroSec(c) : 0;
+    if (introN > 0) {
       v.currentTime = (c.start || 0) + introN;
       v.play().catch(() => {});
     } else if (idx >= 0 && idx < o.length - 1) {
@@ -490,7 +553,7 @@
   async function scanDir(path) {
     try {
       const res = await fetch('/api/scan?dir=' + encodeURIComponent(path || ''));
-      const d = await res.json();
+      const d = await safeJson(res);
       if (!res.ok) return toast(d.error || 'Could not open folder.');
       state.cwd = d.dir;
       state.parentDir = d.parent || '';
@@ -562,7 +625,7 @@
     if (state.busy) return;
     try {
       const res = await fetch('/api/probe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path }) });
-      const info = await res.json();
+      const info = await safeJson(res);
       if (!res.ok) return toast(info.error || 'Could not probe video.');
       addClipInfo(info);
     } catch { toast('Failed to probe video.'); }
@@ -572,7 +635,7 @@
     if (state.busy) return;
     try {
       const res = await fetch('/api/inspect-bootanim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path }) });
-      const info = await res.json();
+      const info = await safeJson(res);
       if (!res.ok) return toast(info.error || 'Invalid bootanimation.zip.');
       applyPremadeInfo(info);
     } catch { toast('Failed to inspect ZIP.'); }
@@ -582,7 +645,7 @@
     if (state.busy) return;
     try {
       const res = await fetch('/api/donor-info', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: obj.path }) });
-      const d = await res.json();
+      const d = await safeJson(res);
       if (!res.ok) return toast(d.error || 'Invalid donor ZIP.');
       state.donor = obj;
       fillProps(d.props);
@@ -601,7 +664,7 @@
     fd.append('file', file);
     try {
       const res = await fetch('/api/upload', { method: 'POST', body: fd });
-      const d = await res.json();
+      const d = await safeJson(res);
       if (!res.ok) return { ok: false, error: d.error || 'Upload failed.' };
       if (kind === 'video') addClipInfo(d.info);
       else if (kind === 'bootanim') applyPremadeInfo(d.info);
@@ -665,6 +728,10 @@
   }
 
   function endBuild(statusLabel, stageLabel, errMsg) {
+    if (state.es) {
+      state.es.close();
+      state.es = null;
+    }
     stopElapsed();
     state.busy = false;
     state.jobId = null;
@@ -706,7 +773,7 @@
       payload = { ...common, mode: 'premade', premade_zip_path: state.premade.path };
     } else {
       const o = baseClips();
-      const canSplit = o.length === 1 && o[0].role === 'loop' && o[0].len >= 2 && $('split').checked;
+      const splitSec = o.length === 1 ? computeSplitIntroSec(o[0]) : 0;
       payload = {
         ...common,
         mode: 'video',
@@ -718,12 +785,12 @@
         png_level: $('pngLevel').value,
         jpg_quality: Math.max(2, Math.min(8, +$('q').value || 3)),
         desc_template: $('tpl').value,
-        single_split_intro_sec: canSplit ? Math.max(1, +$('introLen').value || 1) : 0,
+        single_split_intro_sec: splitSec,
         clips: o.map(c => ({
           video_path: c.path, name: c.name, role: c.role,
           start_sec: c.start, duration: c.len,
           play_count: c.role === 'loop' ? 0 : c.count,
-          pause: c.pause, part_type: c.ptype, pad_short_video: c.pad,
+          pause: c.pause, part_type: c.role === 'loop' ? 'p' : c.ptype, pad_short_video: c.pad,
           scale_mode: $('scale').value,
         })),
       };
@@ -746,17 +813,20 @@
 
     try {
       const res = await fetch('/api/build', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-      const d = await res.json();
+      const d = await safeJson(res);
       if (!res.ok) return endBuild('FAILED', 'Build failed', d.error || 'Could not start build.');
       state.jobId = d.job_id;
       connectSSE(d.job_id);
     } catch {
-      endBuild('FAILED', 'Build failed', 'Lost connection to Flask backend.');
+      endBuild('FAILED', 'Build failed', 'Lost connection to backend.');
     }
   }
 
   function connectSSE(jobId) {
-    if (state.es) state.es.close();
+    if (state.es) {
+      state.es.close();
+      state.es = null;
+    }
     const es = new EventSource('/api/build/stream/' + jobId);
     state.es = es;
 
@@ -769,7 +839,7 @@
       log(l.message, l.level);
     });
     es.addEventListener('complete', ev => {
-      es.close();
+      if (!state.busy) return;
       const r = JSON.parse(ev.data);
       const sec = ((performance.now() - state.buildT0) / 1000).toFixed(1);
       endBuild('VERIFIED', `Done in ${sec}s`);
@@ -779,62 +849,193 @@
       toast('Module verified & ready!');
     });
     es.addEventListener('cancelled', () => {
-      es.close();
+      if (!state.busy) return;
       endBuild('CANCELLED', 'Cancelled');
       toast('Build cancelled.');
     });
     es.addEventListener('error_event', ev => {
-      es.close();
+      if (!state.busy) return;
       const e = JSON.parse(ev.data);
       endBuild('FAILED', 'Failed', e.message || 'Build failed.');
     });
     es.onerror = async () => {
-      if (!state.busy || !state.jobId) return es.close();
+      if (!state.busy || !state.jobId) {
+        es.close();
+        if (state.es === es) state.es = null;
+        return;
+      }
       try {
         const res = await fetch('/api/build/status/' + jobId);
         if (!res.ok) return;
-        const snap = await res.json();
+        const snap = await safeJson(res);
         if (snap.status === 'done' && snap.result) {
-          es.close(); endBuild('VERIFIED', 'Done'); showResult(snap.result); state.history.unshift(snap.result); renderHistory();
+          endBuild('VERIFIED', 'Done');
+          showResult(snap.result);
+          state.history.unshift(snap.result);
+          renderHistory();
         } else if (snap.status === 'cancelled') {
-          es.close(); endBuild('CANCELLED', 'Cancelled');
+          endBuild('CANCELLED', 'Cancelled');
         } else if (snap.status === 'error') {
-          es.close(); endBuild('FAILED', 'Failed', snap.error || 'Build failed.');
+          endBuild('FAILED', 'Failed', snap.error || 'Build failed.');
         }
       } catch {
-        es.close(); endBuild('FAILED', 'Failed', 'Lost connection to backend.');
+        endBuild('FAILED', 'Failed', 'Lost connection to backend.');
       }
     };
   }
 
-  /* ---- Preferences, Theme Swatches & Backend Init ---- */
-  const root = document.documentElement;
-  const PIDS = ['tpl', 'fps', 'w', 'h', 'scale', 'fmt', 'pngLevel', 'q', 'media', 'dark', 'cleanup', 'oname', 'pid', 'pauth', 'pname', 'pver', 'pcode', 'pdesc', 'cut', 'introLen', 'split'];
+  /* ---- Lightweight Festive Snowfall Engine (no sound, respects reduced motion) ---- */
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const snow = {
+    raf: null,
+    flakes: [],
+    active: false,
+    canvas: $('snowCanvas'),
+    ctx: null,
+  };
 
-  function save() {
+  function resizeSnow() {
+    if (!snow.canvas) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    snow.canvas.width = Math.floor(w * dpr);
+    snow.canvas.height = Math.floor(h * dpr);
+    if (snow.ctx) snow.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function initFlakes() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const count = Math.min(50, Math.max(20, Math.floor(w / 32)));
+    snow.flakes = Array.from({ length: count }, () => ({
+      x: Math.random() * w,
+      y: Math.random() * h,
+      r: 1.2 + Math.random() * 2.2,
+      vy: 0.35 + Math.random() * 0.8,
+      vx: -0.2 + Math.random() * 0.4,
+      phase: Math.random() * Math.PI * 2,
+      alpha: 0.32 + Math.random() * 0.45,
+    }));
+  }
+
+  function tickSnow() {
+    if (!snow.active || document.hidden) {
+      snow.raf = null;
+      return;
+    }
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const ctx = snow.ctx;
+    ctx.clearRect(0, 0, w, h);
+    const isLightSnow = document.documentElement.dataset.theme === 'christmas-light';
+    const baseRgb = isLightSnow ? '120, 165, 148' : '255, 250, 245';
+
+    for (const f of snow.flakes) {
+      f.phase += 0.014;
+      f.y += f.vy;
+      f.x += f.vx + Math.sin(f.phase) * 0.22;
+      if (f.y > h + 6) {
+        f.y = -6;
+        f.x = Math.random() * w;
+      }
+      if (f.x < -6) f.x = w + 6;
+      else if (f.x > w + 6) f.x = -6;
+
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(${baseRgb}, ${f.alpha})`;
+      ctx.fill();
+    }
+    snow.raf = requestAnimationFrame(tickSnow);
+  }
+
+  function syncSnow() {
+    const isXmas = XMAS_THEMES.has(document.documentElement.dataset.theme);
+    const shouldRun = isXmas && $('snowToggle').checked && !reduceMotion.matches;
+    snow.canvas.classList.toggle('hid', !shouldRun);
+
+    if (shouldRun && !snow.active) {
+      snow.active = true;
+      snow.ctx = snow.canvas.getContext('2d');
+      resizeSnow();
+      initFlakes();
+      if (!document.hidden) snow.raf = requestAnimationFrame(tickSnow);
+    } else if (!shouldRun && snow.active) {
+      snow.active = false;
+      if (snow.raf) cancelAnimationFrame(snow.raf);
+      snow.raf = null;
+      if (snow.ctx) snow.ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    }
+  }
+
+  window.addEventListener('resize', () => { if (snow.active) resizeSnow(); }, { passive: true });
+  document.addEventListener('visibilitychange', () => {
+    if (snow.active && !document.hidden && !snow.raf) snow.raf = requestAnimationFrame(tickSnow);
+  });
+  reduceMotion.addEventListener('change', syncSnow);
+
+  /* ---- Preferences, Legacy Upgrade Migration & Theme Swatches ---- */
+  const root = document.documentElement;
+  const PIDS = ['tpl', 'fps', 'w', 'h', 'scale', 'fmt', 'pngLevel', 'q', 'media', 'dark', 'cleanup', 'oname', 'pid', 'pauth', 'pname', 'pver', 'pcode', 'pdesc', 'cut', 'introLen', 'split', 'snowToggle'];
+
+  let saveTimer = null;
+  function saveNow() {
     try {
-      const p = { theme: $('theme').value, accent: root.dataset.accent };
+      const p = {
+        theme: $('theme').value,
+        accent: root.dataset.accent,
+        prevNonXmasTheme: state.prevNonXmasTheme,
+      };
       PIDS.forEach(i => { p[i] = $(i).type === 'checkbox' ? $(i).checked : $(i).value; });
       localStorage.setItem(PREF_KEY, JSON.stringify(p));
     } catch {}
+  }
+  function save() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveNow, 150);
   }
 
   function applyAccent(name) {
     if (!ALLOWED_ACCENTS.has(name)) return;
     root.dataset.accent = name;
-    document.querySelectorAll('#swatches .sw').forEach(b => b.classList.toggle('on', b.dataset.a === name));
+    document.querySelectorAll('#swatches .sw').forEach(b => {
+      const on = b.dataset.a === name;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', String(on));
+    });
     applyTheme();
+  }
+
+  function readAndMigratePrefs() {
+    try {
+      const currentRaw = localStorage.getItem(PREF_KEY);
+      if (currentRaw) return JSON.parse(currentRaw);
+      const legacyRaw = localStorage.getItem(LEGACY_PREF_KEY) || localStorage.getItem('bootcraft_studio_prefs_v1');
+      if (legacyRaw) {
+        const parsed = JSON.parse(legacyRaw);
+        if (parsed && typeof parsed === 'object') {
+          localStorage.setItem(PREF_KEY, JSON.stringify(parsed));
+          return parsed;
+        }
+      }
+    } catch {}
+    return {};
   }
 
   function load() {
     try {
-      const p = JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
+      const p = readAndMigratePrefs();
       if (!p || typeof p !== 'object') return;
+      if (ALLOWED_THEMES.has(p.prevNonXmasTheme) && !XMAS_THEMES.has(p.prevNonXmasTheme)) {
+        state.prevNonXmasTheme = p.prevNonXmasTheme;
+      }
       if (ALLOWED_THEMES.has(p.theme)) $('theme').value = p.theme;
       if (ALLOWED_ACCENTS.has(p.accent)) applyAccent(p.accent);
       PIDS.forEach(i => {
         if (!Object.prototype.hasOwnProperty.call(p, i) || p[i] === undefined) return;
         const el = $(i);
+        if (!el) return;
         if (el.type === 'checkbox') el.checked = !!p[i];
         else if (el.tagName === 'SELECT') {
           if ([...el.options].some(o => o.value === String(p[i]))) el.value = String(p[i]);
@@ -842,16 +1043,26 @@
       });
       syncSeg('scaleSeg', 'scale', $('scale').value || 'crop');
       syncSeg('fmtSeg', 'fmt', $('fmt').value || 'png');
-      const pr = $('w').value + 'x' + $('h').value;
-      if ([...$('preset').options].some(o => o.value === pr)) $('preset').value = pr;
+      syncPresetSelect();
     } catch {}
   }
 
   const mq = matchMedia('(prefers-color-scheme: light)');
   function applyTheme() {
     const v = $('theme').value;
-    root.dataset.theme = v === 'auto' ? (mq.matches ? 'light' : 'dark') : v;
+    if (!XMAS_THEMES.has(v)) state.prevNonXmasTheme = v;
+    const resolved = v === 'auto' ? (mq.matches ? 'light' : 'dark') : v;
+    root.dataset.theme = resolved;
+    const isXmas = XMAS_THEMES.has(resolved);
+
+    $('xmasBtn').classList.toggle('on-xmas', isXmas);
+    $('xmasBtn').setAttribute('aria-pressed', String(isXmas));
+    $('xmasBadge').classList.toggle('hid', !isXmas);
+    $('snowWrap').classList.toggle('hid', !isXmas);
+    $('accentWrap').classList.toggle('hid', isXmas);
+
     $('tc').content = getComputedStyle(root).getPropertyValue('--bg').trim() || '#111116';
+    syncSnow();
   }
 
   function applyCutout() { $('cutEl').dataset.c = $('cut').value; }
@@ -861,9 +1072,9 @@
     try {
       const res = await fetch('/api/about');
       if (!res.ok) return;
-      const d = await res.json();
+      const d = await safeJson(res);
       state.aboutLoaded = true;
-      if (d.version) $('creditsSub').textContent = `Boot Animation Studio v${d.version} \u00b7 Desktop Edition`;
+      if (d.version) $('creditsSub').textContent = `${d.app_name || 'BootFrame Studio'} v${d.version}`;
       if (d.developer) $('devName').textContent = d.developer;
       if (d.handle) $('devHandle').textContent = d.handle;
       if (d.bio) $('devBio').textContent = d.bio;
@@ -877,9 +1088,9 @@
   async function initBackend() {
     try {
       const res = await fetch('/api/status');
-      const d = await res.json();
+      const d = await safeJson(res);
       const badge = $('engineBadge');
-      if (!d.deps.ffmpeg || !d.deps.ffprobe) {
+      if (!d.deps || !d.deps.ffmpeg || !d.deps.ffprobe) {
         badge.textContent = 'FFmpeg missing';
         badge.className = 'status-pill err';
         $('depBanner').textContent = 'FFmpeg / FFprobe not found in PATH. Install FFmpeg for video builds (premade ZIP mode still works).';
@@ -905,7 +1116,7 @@
     } catch {
       $('engineBadge').textContent = 'Offline';
       $('engineBadge').className = 'status-pill err';
-      toast('Could not connect to Flask backend.');
+      toast('Could not connect to backend.');
     }
   }
 
@@ -916,10 +1127,34 @@
     tBtn.setAttribute('aria-expanded', String(open));
   }
   function showCredits(open) {
-    if (open) { setPop(false); kMod.classList.add('hid'); loadAbout(); cvEl.scrollTop = 0; }
+    if (open) {
+      state.lastFocus = document.activeElement;
+      setPop(false);
+      kMod.classList.add('hid');
+      loadAbout();
+      cvEl.scrollTop = 0;
+    }
     cvEl.classList.toggle('hid', !open);
     if (open) $('closeCredits').focus();
+    else if (state.lastFocus && typeof state.lastFocus.focus === 'function') state.lastFocus.focus();
   }
+  function showKeys(open) {
+    if (open) {
+      state.lastFocus = document.activeElement;
+      setPop(false);
+    }
+    kMod.classList.toggle('hid', !open);
+    if (open) $('closeKeys').focus();
+    else if (state.lastFocus && typeof state.lastFocus.focus === 'function') state.lastFocus.focus();
+  }
+
+  $('xmasBtn').onclick = () => {
+    const isXmas = XMAS_THEMES.has($('theme').value);
+    $('theme').value = isXmas ? (state.prevNonXmasTheme || 'dark') : 'christmas';
+    applyTheme();
+    saveNow();
+    toast(isXmas ? 'Restored studio theme' : 'Christmas theme enabled');
+  };
 
   tBtn.onclick = e => { e.stopPropagation(); setPop(tPop.classList.contains('hid')); };
   document.addEventListener('click', e => { if (!tPop.contains(e.target) && !tBtn.contains(e.target)) setPop(false); });
@@ -927,14 +1162,15 @@
   $('openCreditsFoot').onclick = () => showCredits(true);
   $('closeCredits').onclick = () => showCredits(false);
 
-  $('keysBtn').onclick = () => { setPop(false); kMod.classList.toggle('hid'); };
-  $('closeKeys').onclick = () => kMod.classList.add('hid');
-  kMod.onclick = e => { if (e.target === kMod) kMod.classList.add('hid'); };
+  $('keysBtn').onclick = () => showKeys(kMod.classList.contains('hid'));
+  $('closeKeys').onclick = () => showKeys(false);
+  kMod.onclick = e => { if (e.target === kMod) showKeys(false); };
 
-  $('theme').onchange = () => { applyTheme(); save(); };
+  $('theme').onchange = () => { applyTheme(); saveNow(); };
+  $('snowToggle').onchange = () => { syncSnow(); saveNow(); };
   mq.addEventListener('change', applyTheme);
   document.querySelectorAll('#swatches .sw').forEach(b => {
-    b.onclick = () => { applyAccent(b.dataset.a); save(); };
+    b.onclick = () => { applyAccent(b.dataset.a); saveNow(); };
   });
   $('cut').onchange = () => { applyCutout(); save(); };
 
@@ -947,13 +1183,27 @@
 
   $('cleanUploadsBtn').onclick = async () => {
     setPop(false);
+    const keep = [
+      ...state.clips.map(c => c.path),
+      ...(state.premade ? [state.premade.path] : []),
+      ...(state.donor ? [state.donor.path] : []),
+    ];
     try {
-      const res = await fetch('/api/cleanup-uploads', { method: 'POST' });
-      const d = await res.json();
+      const res = await fetch('/api/cleanup-uploads', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ keep }),
+      });
+      const d = await safeJson(res);
       toast(d.message || 'Cache cleared');
     } catch { toast('Could not clear cache.'); }
   };
-  $('resetPrefsBtn').onclick = () => { setPop(false); localStorage.removeItem(PREF_KEY); location.reload(); };
+  $('resetPrefsBtn').onclick = () => {
+    setPop(false);
+    localStorage.removeItem(PREF_KEY);
+    localStorage.removeItem(LEGACY_PREF_KEY);
+    location.reload();
+  };
 
   // Explorer & Uploads
   $('goDir').onclick = () => scanDir($('dirInput').value.trim());
@@ -966,9 +1216,9 @@
   $('file').onchange = e => { const fl = [...e.target.files]; e.target.value = ''; if (fl.length) handleFiles(fl); };
   $('bootIn').onchange = e => { const fl = [...e.target.files]; e.target.value = ''; if (fl.length) handleFiles(fl); };
   const dz = $('drop');
-  dz.ondragover = e => { e.preventDefault(); dz.classList.add('o'); };
+  dz.ondragover = e => { if (state.busy) return; e.preventDefault(); dz.classList.add('o'); };
   dz.ondragleave = () => dz.classList.remove('o');
-  dz.ondrop = e => { e.preventDefault(); dz.classList.remove('o'); handleFiles([...e.dataTransfer.files]); };
+  dz.ondrop = e => { e.preventDefault(); dz.classList.remove('o'); if (!state.busy) handleFiles([...e.dataTransfer.files]); };
 
   // Clip editor
   $('role').onchange = e => {
@@ -979,6 +1229,7 @@
             o.role = state.clips.some(z => z.role === 'intro' && z.id !== o.id) ? 'video' : 'intro';
           }
         });
+        c.ptype = 'p';
       }
       c.role = e.target.value;
     });
@@ -986,17 +1237,33 @@
   };
   $('start').oninput = e => {
     const c = editClip(c => { c.start = Math.max(0, +e.target.value || 0); });
-    if (c && !state.busy && !state.useThumb) $('pv').currentTime = c.start;
+    if (c && !state.busy && !state.useThumb && $('pv').readyState >= 1) {
+      try { $('pv').currentTime = c.start; } catch {}
+    }
     refreshThumbFallback();
+  };
+  $('start').onchange = e => {
+    const c = activeClip();
+    if (!c || !c.dur) return;
+    if (c.start >= c.dur) {
+      c.start = Math.max(0, +(c.dur - 0.2).toFixed(1));
+      e.target.value = String(c.start);
+      render();
+      toast(`Start offset clamped to ${c.start}s (clip duration: ${c.dur}s)`);
+    }
   };
   $('len').oninput = e => editClip(c => { c.len = Math.max(1, Math.min(30, +e.target.value || 6)); });
   $('count').oninput = e => editClip(c => { c.count = Math.max(1, Math.min(10, +e.target.value || 1)); });
   $('pause').oninput = e => editClip(c => { c.pause = Math.max(0, Math.min(120, +e.target.value || 0)); });
-  $('ptype').onchange = e => editClip(c => { c.ptype = e.target.value === 'c' ? 'c' : 'p'; });
+  $('ptype').onchange = e => editClip(c => { c.ptype = c.role === 'loop' ? 'p' : (e.target.value === 'c' ? 'c' : 'p'); });
   $('pad').onchange = e => editClip(c => { c.pad = e.target.checked; });
 
-  ['tpl', 'fps', 'w', 'h', 'pngLevel', 'q', 'dark', 'split', 'introLen'].forEach(i => $(i).addEventListener('input', render));
+  ['tpl', 'fps', 'w', 'h', 'pngLevel', 'q', 'dark', 'split', 'introLen'].forEach(i => $(i).addEventListener('input', () => {
+    if (i === 'w' || i === 'h') syncPresetSelect();
+    render();
+  }));
   $('preset').onchange = e => {
+    if (e.target.value === 'custom') return;
     const [a, b] = e.target.value.split('x');
     $('w').value = a;
     $('h').value = b;
@@ -1030,6 +1297,11 @@
     if (state.busy || state.premade) return;
     const c = activeClip();
     if (state.seqPlaying && c) return advanceSeq(pv, c);
+    if (c && c.role === 'loop') {
+      pv.currentTime = c.start || 0;
+      pv.play().catch(() => setPlayBtn(false));
+      return;
+    }
     setPlayBtn(false);
   };
 
@@ -1040,7 +1312,7 @@
     if (!c || state.useThumb) return;
     stopSequence();
     if (!pv.paused) { pv.pause(); setPlayBtn(false); return; }
-    pv.currentTime = c.start || 0;
+    try { pv.currentTime = c.start || 0; } catch {}
     pv.play().then(() => setPlayBtn(true)).catch(() => setPlayBtn(false));
   };
 
@@ -1067,39 +1339,50 @@
   };
 
   const tlTrack = $('tlTrack');
-  const scrub = ev => {
-    const rect = tlTrack.getBoundingClientRect();
-    if (rect.width <= 0) return;
-    const ratio = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+  const scrubToRatio = ratio => {
+    const r = Math.max(0, Math.min(1, ratio));
     if (state.premade) {
       const parts = (state.premade.parts || []).filter(p => p.frame_count > 0);
       if (!parts.length) return;
       const part = parts[state.premadePartIdx % parts.length];
-      const idx = Math.min(part.frame_count - 1, Math.floor(ratio * part.frame_count));
+      const idx = Math.min(part.frame_count - 1, Math.floor(r * part.frame_count));
       state.premadeFrameIdx = idx;
       $('pi').src = `/api/bootanim-frame?path=${encodeURIComponent(state.premade.path)}&part=${encodeURIComponent(part.path)}&index=${idx}`;
+      $('tlLabel').textContent = `${state.premade.name} \u00b7 ${part.path}`;
       $('tlTime').textContent = `${idx + 1} / ${part.frame_count}`;
-      setTimeline(ratio * 100);
+      setTimeline(r * 100);
       return;
     }
     const c = activeClip();
     if (!c || !c.dur) return;
-    const t = ratio * c.dur;
-    setTimeline(ratio * 100);
+    const t = r * c.dur;
+    setTimeline(r * 100);
     $('tlTime').textContent = `${t.toFixed(1)}s / ${c.dur.toFixed(1)}s`;
-    if (!state.useThumb) pv.currentTime = t;
-    else {
+    if (!state.useThumb) {
+      try { pv.currentTime = t; } catch {}
+    } else {
       c.start = +t.toFixed(1);
       $('start').value = String(c.start);
       render();
       refreshThumbFallback();
     }
   };
+  const scrub = ev => {
+    const rect = tlTrack.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    scrubToRatio((ev.clientX - rect.left) / rect.width);
+  };
   let dragging = false;
   tlTrack.addEventListener('pointerdown', ev => { dragging = true; try { tlTrack.setPointerCapture(ev.pointerId); } catch {} scrub(ev); });
   tlTrack.addEventListener('pointermove', ev => { if (dragging) scrub(ev); });
   tlTrack.addEventListener('pointerup', () => { dragging = false; });
   tlTrack.addEventListener('pointercancel', () => { dragging = false; });
+  tlTrack.addEventListener('keydown', ev => {
+    if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+    ev.preventDefault();
+    const cur = +(tlTrack.getAttribute('aria-valuenow') || 0);
+    scrubToRatio((cur + (ev.key === 'ArrowRight' ? 5 : -5)) / 100);
+  });
 
   $('buildBtn').onclick = build;
   $('cancel').onclick = async () => { if (state.jobId) await fetch('/api/build/cancel/' + state.jobId, { method: 'POST' }); };
@@ -1107,7 +1390,7 @@
   async function openFolder(path) {
     try {
       const res = await fetch('/api/open-folder', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path }) });
-      const d = await res.json();
+      const d = await safeJson(res);
       if (!res.ok) toast(d.error || 'Could not open folder.');
     } catch { toast('Could not open folder.'); }
   }
@@ -1123,25 +1406,26 @@
   };
   $('clearLogBtn').onclick = () => { $('log').innerHTML = ''; };
 
-  document.addEventListener('input', save);
-  document.addEventListener('change', save);
+  const PREF_SET = new Set([...PIDS, 'theme', 'preset']);
+  document.addEventListener('input', e => { if (e.target && PREF_SET.has(e.target.id)) save(); });
+  document.addEventListener('change', e => { if (e.target && PREF_SET.has(e.target.id)) save(); });
+
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
       if (!cvEl.classList.contains('hid')) return showCredits(false);
-      if (!kMod.classList.contains('hid')) return kMod.classList.add('hid');
+      if (!kMod.classList.contains('hid')) return showKeys(false);
       if (!tPop.classList.contains('hid')) { setPop(false); tBtn.focus(); }
       return;
     }
-    if (!cvEl.classList.contains('hid')) return;
+    if (!cvEl.classList.contains('hid') || !kMod.classList.contains('hid')) return;
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); build(); return; }
     if (/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName)) return;
     if (e.code === 'Space' && !$('play').disabled) { e.preventDefault(); $('play').click(); }
     else if (e.key.toLowerCase() === 'p' && !$('playSeq').disabled) { e.preventDefault(); $('playSeq').click(); }
     else if (e.key.toLowerCase() === 'i' && !$('setStartBtn').disabled) { e.preventDefault(); $('setStartBtn').click(); }
-    else if (e.key === '?') { e.preventDefault(); kMod.classList.toggle('hid'); }
+    else if (e.key === '?') { e.preventDefault(); showKeys(true); }
   });
 
-  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
   document.addEventListener('pointerdown', e => {
     if (reduceMotion.matches || e.button > 0) return;
     const el = e.target.closest('button:not(:disabled):not(.link-btn):not(.sw), .btn, .clip');
@@ -1161,6 +1445,6 @@
   applyTheme();
   applyCutout();
   render();
-  log('Boot Animation Studio (Desktop) ready. Select a video from Explorer or drop one to begin.');
+  log('BootFrame Studio ready. Select a video from Explorer or drop one to begin.');
   initBackend();
 })();

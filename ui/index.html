@@ -4,22 +4,34 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta id="tc" name="theme-color" content="#111116">
-  <title>Boot Animation Studio — Desktop</title>
+  <title>BootFrame Studio</title>
   <script>
     try {
-      const p = JSON.parse(localStorage.getItem('bas_desktop_v2_prefs') || '{}');
+      const raw = localStorage.getItem('bootframe_studio_prefs_v1') || localStorage.getItem('bas_desktop_v2_prefs') || localStorage.getItem('bootcraft_studio_prefs_v1') || '{}';
+      const p = JSON.parse(raw);
       const r = document.documentElement;
       const m = document.getElementById('tc');
       let t = p.theme || 'dark';
       if (t === 'auto') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
       r.dataset.theme = t;
       if (p.accent) r.dataset.accent = p.accent;
-      if (m) m.content = t === 'light' ? '#f6f4fa' : t === 'amoled' ? '#000000' : '#111116';
+      const colors = {
+        light: '#efecf5',
+        amoled: '#000000',
+        christmas: '#0a1410',
+        'christmas-light': '#edf4f0',
+      };
+      if (m) m.content = colors[t] || '#111116';
     } catch {}
   </script>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+  <a class="skip-link" href="#workspace">Skip to workspace</a>
+
+  <!-- Subtle Falling Snow Layer (active only in Christmas themes when enabled; never blocks clicks) -->
+  <canvas id="snowCanvas" class="snow-canvas hid" aria-hidden="true"></canvas>
+
   <!-- Inline SVG Icon Sprite -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
@@ -30,7 +42,6 @@
       <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></symbol>
       <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0 2 5.3M20 4v7h-7"/></symbol>
       <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
-      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
       <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
       <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
       <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></symbol>
@@ -43,36 +54,32 @@
       <symbol id="i-mark" viewBox="0 0 24 24"><path d="M6 4v16M10 12h10M14 8l-4 4 4 4"/></symbol>
       <symbol id="i-palette" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r=".75" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".75" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".75" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".75" fill="currentColor"/><path d="M12 2a10 10 0 0 0 0 20c.9 0 1.5-.7 1.5-1.5 0-.4-.1-.7-.4-1-.2-.3-.4-.6-.4-1 0-.8.7-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4.4-4-8-9-8z"/></symbol>
       <symbol id="i-keys" viewBox="0 0 24 24"><rect x="2.5" y="5.5" width="19" height="13" rx="2.5"/><path d="M6.5 9.5h.01M10 9.5h.01M13.5 9.5h.01M17 9.5h.01M8 14h8"/></symbol>
-      <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
+      <symbol id="i-snow" viewBox="0 0 24 24"><path d="M12 2v20M4.93 7l14.14 10M19.07 7 4.93 17M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5M4.5 10.5 7 9.5 6.5 7M19.5 10.5 17 9.5l.5-2.5M4.5 13.5 7 14.5 6.5 17M19.5 13.5 17 14.5l.5 2.5"/></symbol>
     </defs>
   </svg>
 
-  <!-- Desktop-Only Notice for Tiny Viewports -->
-  <div class="desktop-gate" role="alert">
-    <div class="gate-card">
-      <div class="logo lg"><svg class="ic" aria-hidden="true"><use href="#i-monitor"/></svg></div>
-      <h2>Desktop Studio Only</h2>
-      <p class="mu">Boot Animation Studio (Local FFmpeg Edition) is built for desktop Linux displays. Widen your window to at least <strong>900px</strong> to use the studio.</p>
-    </div>
-  </div>
-
-  <!-- Desktop Command Bar -->
+  <!-- Studio Command Bar -->
   <header class="topbar">
     <div class="brand">
       <span class="logo" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg></span>
       <div class="brand-copy">
         <div class="brand-row">
-          <h1>Boot Animation Studio</h1>
-          <span class="desk-tag">DESKTOP</span>
+          <h1>BootFrame Studio</h1>
+          <span class="desk-tag">STUDIO</span>
+          <span id="xmasBadge" class="xmas-tag hid">HOLIDAY</span>
         </div>
-        <small>KernelSU / Magisk module builder &middot; Parallel FFmpeg engine</small>
+        <small>KernelSU / Magisk boot animation builder &middot; Parallel FFmpeg engine</small>
       </div>
-      <span id="engineBadge" class="status-pill">Checking FFmpeg&hellip;</span>
+      <span id="engineBadge" class="status-pill" aria-live="polite">Checking FFmpeg&hellip;</span>
     </div>
 
     <div class="cmd-actions">
+      <button class="t icon-btn" id="xmasBtn" type="button" title="Toggle Christmas theme" aria-label="Toggle Christmas theme" aria-pressed="false">
+        <svg class="ic" aria-hidden="true"><use href="#i-snow"/></svg>
+      </button>
+
       <div class="pop-wrap">
-        <button class="t icon-btn" id="themeBtn" type="button" title="Appearance &amp; tools" aria-haspopup="true" aria-expanded="false" aria-controls="themePop">
+        <button class="t icon-btn" id="themeBtn" type="button" title="Appearance &amp; tools" aria-label="Appearance and tools" aria-haspopup="true" aria-expanded="false" aria-controls="themePop">
           <svg class="ic" aria-hidden="true"><use href="#i-palette"/></svg>
         </button>
         <div class="popover hid" id="themePop" role="dialog" aria-label="Appearance and tools">
@@ -83,15 +90,20 @@
             <option value="amoled">AMOLED Black</option>
             <option value="light">Light</option>
             <option value="auto">System Auto</option>
+            <option value="christmas">Christmas (Festive Pine)</option>
+            <option value="christmas-light">Christmas (Winter Snow)</option>
           </select>
-          <label>Accent Seed</label>
-          <div class="swatches" id="swatches">
-            <button type="button" class="sw" data-a="violet" title="Violet"></button>
-            <button type="button" class="sw" data-a="blue" title="Blue"></button>
-            <button type="button" class="sw" data-a="green" title="Green"></button>
-            <button type="button" class="sw" data-a="rose" title="Rose"></button>
-            <button type="button" class="sw" data-a="amber" title="Amber"></button>
-            <button type="button" class="sw" data-a="teal" title="Teal"></button>
+          <label id="snowWrap" class="hid"><input type="checkbox" id="snowToggle" checked> Gentle snowfall effect</label>
+          <div id="accentWrap">
+            <div class="field-label" id="accentLbl">Accent Seed</div>
+            <div class="swatches" id="swatches" role="radiogroup" aria-labelledby="accentLbl">
+              <button type="button" class="sw" data-a="violet" role="radio" aria-checked="true" aria-label="Violet accent" title="Violet"></button>
+              <button type="button" class="sw" data-a="blue" role="radio" aria-checked="false" aria-label="Blue accent" title="Blue"></button>
+              <button type="button" class="sw" data-a="green" role="radio" aria-checked="false" aria-label="Green accent" title="Green"></button>
+              <button type="button" class="sw" data-a="rose" role="radio" aria-checked="false" aria-label="Rose accent" title="Rose"></button>
+              <button type="button" class="sw" data-a="amber" role="radio" aria-checked="false" aria-label="Amber accent" title="Amber"></button>
+              <button type="button" class="sw" data-a="teal" role="radio" aria-checked="false" aria-label="Teal accent" title="Teal"></button>
+            </div>
           </div>
           <div class="pop-sep"></div>
           <div class="row">
@@ -101,11 +113,11 @@
         </div>
       </div>
 
-      <button class="t icon-btn" id="keysBtn" type="button" title="Keyboard shortcuts (?)">
+      <button class="t icon-btn" id="keysBtn" type="button" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
         <svg class="ic" aria-hidden="true"><use href="#i-keys"/></svg>
       </button>
 
-      <button class="t icon-btn" id="openCredits" type="button" title="Credits, license &amp; disclaimer">
+      <button class="t icon-btn" id="openCredits" type="button" title="Credits, license &amp; disclaimer" aria-label="Credits, license and disclaimer">
         <svg class="ic" aria-hidden="true"><use href="#i-info"/></svg>
       </button>
 
@@ -118,10 +130,10 @@
 
   <div id="depBanner" class="alert-banner hid" role="alert"></div>
 
-  <!-- Full-Height 3-Pane Desktop Workspace -->
-  <main class="desk-grid">
+  <!-- Responsive 3-Pane Studio Workspace -->
+  <main id="workspace" class="desk-grid">
     <!-- LEFT PANE: MEDIA EXPLORER & SEQUENCE -->
-    <section class="pane" data-pane="media">
+    <section class="pane" data-pane="media" aria-label="Media explorer and video sequence">
       <div class="pane-head">
         <span class="pane-kicker">01 &middot; Media &amp; Sequence</span>
         <span id="cnt" class="pill">0 / 3</span>
@@ -131,18 +143,18 @@
           <h2>Explorer <span id="exPath" class="mu"></span></h2>
           <div id="quickDirs" class="chips" style="margin-top:0;margin-bottom:8px"></div>
           <div class="path-row">
-            <input id="dirInput" type="text" placeholder="Folder path&hellip;" autocomplete="off" spellcheck="false">
+            <input id="dirInput" type="text" aria-label="Folder path" placeholder="Folder path&hellip;" autocomplete="off" spellcheck="false">
             <button class="t icon-sm" id="goDir" type="button" title="Open path">Go</button>
-            <button class="t icon-sm" id="upDir" type="button" disabled title="Parent folder"><svg class="ic" aria-hidden="true"><use href="#i-up"/></svg></button>
-            <button class="t icon-sm" id="refreshDir" type="button" title="Rescan folder"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg></button>
+            <button class="t icon-sm" id="upDir" type="button" disabled title="Parent folder" aria-label="Parent folder"><svg class="ic" aria-hidden="true"><use href="#i-up"/></svg></button>
+            <button class="t icon-sm" id="refreshDir" type="button" title="Rescan folder" aria-label="Rescan folder"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg></button>
           </div>
-          <input id="exFilter" type="search" placeholder="Filter videos &amp; ZIPs&hellip;" style="margin-top:8px">
+          <input id="exFilter" type="search" aria-label="Filter videos and ZIPs" placeholder="Filter videos &amp; ZIPs&hellip;" style="margin-top:8px">
           <div id="subdirs" class="chips"></div>
-          <label>Folder videos (click to add)</label>
+          <div class="field-label">Folder videos (click to add)</div>
           <div id="exVideos"></div>
-          <label>Premade bootanimation.zip</label>
+          <div class="field-label">Premade bootanimation.zip</div>
           <div id="exBoot"></div>
-          <label>Module template / donor ZIP</label>
+          <div class="field-label">Module template / donor ZIP</div>
           <div id="exDonor"></div>
           <div class="row" style="margin-top:8px">
             <label class="btn t" style="margin:0;color:var(--tx)">+ Premade / donor ZIP<input id="bootIn" class="sr" type="file" accept=".zip"></label>
@@ -211,7 +223,7 @@
     </section>
 
     <!-- CENTER PANE: STUDIO PREVIEW STAGE & BUILD CONSOLE -->
-    <section class="pane" data-pane="preview">
+    <section class="pane" data-pane="preview" aria-label="Preview stage and build console">
       <div class="pane-head">
         <span class="pane-kicker">02 &middot; Stage &amp; Console</span>
         <span id="dim" class="mu mono">720&times;1600 &middot; 30 FPS</span>
@@ -233,7 +245,7 @@
           </div>
 
           <div id="tlWrap" class="tl-wrap disabled">
-            <div id="tlTrack" class="tl-track" title="Click or drag to seek">
+            <div id="tlTrack" class="tl-track" role="slider" aria-label="Preview timeline" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0" title="Click or drag to seek">
               <div id="tlWin" class="tl-win"></div>
               <div id="tlFill" class="tl-fill"></div>
               <div id="tlHead" class="tl-head"></div>
@@ -245,7 +257,7 @@
           </div>
 
           <div class="transport-bar">
-            <select id="cut" title="Display cutout">
+            <select id="cut" aria-label="Display cutout" title="Display cutout">
               <option value="waterdrop">Waterdrop</option>
               <option value="punch">Center punch</option>
               <option value="left">Left punch</option>
@@ -269,16 +281,16 @@
             Build console
             <span class="console-actions">
               <span id="stepBadge" class="pill">IDLE</span>
-              <button class="t mini" id="copyLogBtn" type="button" title="Copy logs"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg></button>
-              <button class="t mini" id="clearLogBtn" type="button" title="Clear logs"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg></button>
+              <button class="t mini" id="copyLogBtn" type="button" title="Copy logs" aria-label="Copy build logs"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg></button>
+              <button class="t mini" id="clearLogBtn" type="button" title="Clear logs" aria-label="Clear build logs"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg></button>
             </span>
           </h2>
-          <div class="bar"><i id="pb"></i></div>
+          <div class="bar" id="pbWrap" role="progressbar" aria-label="Build progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="pb"></i></div>
           <div class="stage-row">
-            <span id="stage" class="mu">Ready to build</span>
+            <span id="stage" class="mu" aria-live="polite">Ready to build</span>
             <span id="elapsed" class="mu mono"></span>
           </div>
-          <div id="log"></div>
+          <div id="log" role="log" aria-live="polite" aria-relevant="additions"></div>
           <div id="res" class="hid">
             <pre id="resTxt"></pre>
             <div class="row" style="margin-top:10px">
@@ -297,7 +309,7 @@
     </section>
 
     <!-- RIGHT PANE: DESC.TXT, CANVAS & MODULE INSPECTOR -->
-    <section class="pane" data-pane="settings">
+    <section class="pane" data-pane="settings" aria-label="Output configuration and module metadata">
       <div class="pane-head">
         <span class="pane-kicker">03 &middot; Output &amp; Module</span>
         <span id="estSize" class="mu mono">~0 MB est.</span>
@@ -324,6 +336,7 @@
             <option value="1080x2424">1080&times;2424 (Compact FHD+)</option>
             <option value="1080x1920">1080&times;1920 (Classic 16:9)</option>
             <option value="1440x3120">1440&times;3120 (QHD+ Ultra)</option>
+            <option value="custom">Custom dimensions</option>
           </select>
           <div class="row">
             <div><label for="w">Width</label><input id="w" type="number" value="720" min="240" max="2160" step="2"></div>
@@ -331,18 +344,18 @@
             <div><label for="fps">FPS</label><input id="fps" type="number" value="30" min="15" max="60"></div>
           </div>
 
-          <label>Aspect scaling</label>
-          <div class="seg" id="scaleSeg" role="radiogroup" aria-label="Aspect scaling">
-            <button type="button" data-v="crop" class="on">Crop</button>
-            <button type="button" data-v="fit">Fit</button>
-            <button type="button" data-v="stretch">Fill</button>
+          <div class="field-label" id="scaleLbl">Aspect scaling</div>
+          <div class="seg" id="scaleSeg" role="radiogroup" aria-labelledby="scaleLbl">
+            <button type="button" data-v="crop" role="radio" aria-checked="true" class="on">Crop</button>
+            <button type="button" data-v="fit" role="radio" aria-checked="false">Fit</button>
+            <button type="button" data-v="stretch" role="radio" aria-checked="false">Fill</button>
           </div>
           <input type="hidden" id="scale" value="crop">
 
-          <label>Frame format</label>
-          <div class="seg" id="fmtSeg" role="radiogroup" aria-label="Frame format">
-            <button type="button" data-v="png" class="on">.PNG Lossless</button>
-            <button type="button" data-v="jpg">.JPG Compact</button>
+          <div class="field-label" id="fmtLbl">Frame format</div>
+          <div class="seg" id="fmtSeg" role="radiogroup" aria-labelledby="fmtLbl">
+            <button type="button" data-v="png" role="radio" aria-checked="true" class="on">.PNG Lossless</button>
+            <button type="button" data-v="jpg" role="radio" aria-checked="false">.JPG Compact</button>
           </div>
           <input type="hidden" id="fmt" value="png">
 
@@ -375,7 +388,7 @@
           <div class="path-row">
             <input id="outDir" type="text" placeholder="Output directory&hellip;" autocomplete="off" spellcheck="false">
             <button class="t icon-sm" id="useCurOut" type="button" title="Use browsed folder">Here</button>
-            <button class="t icon-sm" id="openOutDirBtn" type="button" title="Open output folder"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg></button>
+            <button class="t icon-sm" id="openOutDirBtn" type="button" title="Open output folder" aria-label="Open output folder"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg></button>
           </div>
           <label for="oname">Output filename</label>
           <input id="oname" value="Custom_BootAnimation_KSU.zip">
@@ -393,7 +406,7 @@
           <input id="pdesc" value="Custom KernelSU / Magisk boot animation module">
         </div>
 
-        <p class="mu" style="margin:2px 4px 12px">Flash at your own risk: back up first. Boot Animation Studio by @mgxarnab (GPL-3.0). <button class="link-btn" id="openCreditsFoot" type="button">Credits</button></p>
+        <p class="mu" style="margin:2px 4px 12px">Flash at your own risk: back up first. BootFrame Studio by @mgxarnab (GPL-3.0). <button class="link-btn" id="openCreditsFoot" type="button">Credits</button></p>
       </div>
     </section>
   </main>
@@ -421,7 +434,7 @@
     <div class="credits-head">
       <h2 id="creditsTitle">
         <span class="logo" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg></span>
-        <span>Credits<small id="creditsSub">Boot Animation Studio &middot; Desktop Edition</small></span>
+        <span>Credits<small id="creditsSub">BootFrame Studio v3.0.0</small></span>
       </h2>
       <button class="t" id="closeCredits" type="button"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg> Back to studio</button>
     </div>
@@ -440,13 +453,13 @@
       </section>
 
       <section class="card">
-        <h2>About Desktop Edition</h2>
-        <p><strong>Boot Animation Studio (Desktop)</strong> pairs a native Linux Python/Flask + parallel FFmpeg rendering pipeline with a fast Material 3 Expressive 3-pane workspace.</p>
+        <h2>About BootFrame Studio</h2>
+        <p><strong>BootFrame Studio</strong> (formerly Boot Animation Studio) pairs a cross-platform Python/Flask + parallel FFmpeg rendering pipeline with a fast Material 3 Expressive workspace.</p>
         <ul class="facts">
           <li><b>Frame rendering</b><span>Parallel multi-threaded FFmpeg &amp; FFprobe pipeline</span></li>
           <li><b>Packaging</b><span>Strict <code>ZIP_STORED</code> module builder with SHA-256 verification</span></li>
           <li><b>Explorer</b><span>Local <code>os.scandir</code> browser with instant premade &amp; donor detection</span></li>
-          <li><b>Target OS</b><span>Debian, Ubuntu, and Linux Mint desktops</span></li>
+          <li><b>Platforms</b><span>Windows 10/11 &amp; desktop UNIX/POSIX systems</span></li>
         </ul>
       </section>
 
