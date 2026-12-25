@@ -1,6 +1,6 @@
 # BootFrame Studio
 
-[![Version](https://img.shields.io/badge/version-3.0.0-7c4dff?style=for-the-badge)](https://github.com/MGXARNAB/Boot-Animation-Builder)
+[![Version](https://img.shields.io/badge/version-3.1.0-7c4dff?style=for-the-badge)](https://github.com/MGXARNAB/Boot-Animation-Builder)
 [![Web App](https://img.shields.io/badge/Web%20App-Launched-0b57d0?style=for-the-badge&logo=googlechrome&logoColor=white)](https://mgxarnab.github.io/Boot-Animation-Builder/web-edition/)
 [![Platforms](https://img.shields.io/badge/Platforms-Windows%2010%2F11%20%7C%20Linux-2eb872?style=for-the-badge)](#how-to-run)
 [![Christmas Theme](https://img.shields.io/badge/Christmas%20Theme-Live-c62839?style=for-the-badge)](#changelog)
@@ -24,7 +24,7 @@ Works on **Android, Windows, macOS, and Linux** straight in Chrome, Brave, Edge,
 1. Press **`Win + X`** and click **Terminal** (or **Windows PowerShell**).
 2. Copy, paste, and press **Enter** — it installs Python/FFmpeg if missing, downloads the app, and opens it for you:
    ```powershell
-   irm https://raw.githubusercontent.com/MGXARNAB/Boot-Animation-Builder/main/scripts/install_windows.ps1 | iex
+   powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/MGXARNAB/Boot-Animation-Builder/main/scripts/install_windows.ps1 | iex"
    ```
 3. **To run again later:** Open `BootFrame-Studio\scripts\` and double-click **`start_windows.bat`** (or run `python bootframe.py --app`).
 

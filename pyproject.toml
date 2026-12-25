@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bootframe-studio"
-version = "3.0.0"
+version = "3.1.0"
 description = "Cross-platform Android KernelSU / Magisk boot animation studio powered by Flask and parallel FFmpeg."
 readme = "README.md"
 requires-python = ">=3.10"
