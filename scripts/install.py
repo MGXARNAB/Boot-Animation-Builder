@@ -19,6 +19,7 @@ Options:
 from __future__ import annotations
 
 import argparse
+import http.client
 import os
 from pathlib import Path
 import platform
@@ -84,7 +85,6 @@ REQUIRED_STUDIO_FILES = [
 PYTHON_PIP_FALLBACKS = [
     ("flask", "flask", "Flask"),
     ("werkzeug", "werkzeug", "Werkzeug"),
-    ("PIL", "pillow", "Pillow"),
 ]
 
 # Multi-distro Linux package manager definitions
@@ -96,7 +96,6 @@ LINUX_PM_SPECS = {
             ("python3-pip", "Python pip"),
             ("python3-flask", "Flask web server"),
             ("python3-werkzeug", "Werkzeug WSGI utilities"),
-            ("python3-pil", "Pillow image utilities"),
             ("ffmpeg", "FFmpeg & FFprobe media engine"),
             ("xdg-utils", "Desktop folder opener"),
             ("ca-certificates", "TLS root certificates"),
@@ -267,9 +266,13 @@ def run_with_spinner(
     sys.stdout.write(f"{prefix}  {color}{icon}{RESET} {label} {color}({status_word}){RESET}            \n")
     sys.stdout.flush()
 
-    tail = "\n".join((proc.stdout or "").strip().splitlines()[-12:])
-    if tail and fatal:
-        print(f"\n{DIM}{tail}{RESET}\n")
+    lines_out = [ln.strip() for ln in (proc.stdout or "").splitlines() if ln.strip()]
+    if lines_out:
+        if fatal:
+            tail = "\n".join(lines_out[-12:])
+            print(f"\n{DIM}{tail}{RESET}\n")
+        else:
+            print(f"    {DIM}{lines_out[-1][:140]}{RESET}")
     if fatal:
         sys.exit(1)
     return False
@@ -456,7 +459,7 @@ def install_pip_packages(pip_names: list[str]) -> bool:
             fatal=False,
         )
 
-    base_cmd = [sys.executable, "-m", "pip", "install", "--upgrade", *pip_names]
+    base_cmd = [sys.executable, "-m", "pip", "install", "--default-timeout=120", "--retries", "5", "--upgrade", *pip_names]
     label = f"Installing Python package(s) via pip: {', '.join(pip_names)}"
 
     in_venv = sys.prefix != getattr(sys, "base_prefix", sys.prefix)
@@ -481,6 +484,8 @@ def install_windows_portable_ffmpeg(install_dir: Path) -> bool:
                 WINDOWS_PORTABLE_FFMPEG_URL,
                 zip_path,
                 "Downloading portable FFmpeg for Windows",
+                timeout=180,
+                allow_resume=True,
             )
             extracted = 0
             with zipfile.ZipFile(zip_path, "r") as zf:
@@ -584,59 +589,129 @@ def build_archive_urls(repo: str, branch: str) -> list[tuple[str, str]]:
     ]
 
 
-def download_file_with_progress(url: str, dest: Path, label: str) -> int:
+def _download_with_curl(url: str, dest: Path, label: str, allow_resume: bool = False) -> bool:
+    """Use system curl when available (handles chunked disconnects & slow networks cleanly)."""
+    curl_bin = shutil.which("curl.exe" if IS_WINDOWS else "curl")
+    if not curl_bin:
+        return False
+    cmd = [
+        curl_bin,
+        "-fSL",
+        "--retry", "4",
+        "--retry-delay", "2",
+        "--connect-timeout", "30",
+        "--max-time", "600",
+        "-A", "BootFrameStudio-Installer/3.0",
+    ]
+    if allow_resume:
+        cmd += ["-C", "-"]
+    cmd += ["-o", str(dest), url]
+    if not run_with_spinner(cmd, label, fatal=False):
+        return False
+    if not dest.is_file() or dest.stat().st_size == 0:
+        return False
+    if dest.stat().st_size > MAX_ARCHIVE_BYTES:
+        dest.unlink(missing_ok=True)
+        raise RuntimeError("Archive exceeds 250 MB safety limit.")
+    if dest.suffix.lower() == ".zip" and not zipfile.is_zipfile(dest):
+        dest.unlink(missing_ok=True)
+        return False
+    return True
+
+
+def download_file_with_progress(
+    url: str,
+    dest: Path,
+    label: str,
+    retries: int = 4,
+    timeout: int = 90,
+    allow_resume: bool = False,
+) -> int:
+    """Download a file with curl-first reliability and urllib retry fallback (IncompleteRead-safe)."""
+    if _download_with_curl(url, dest, label, allow_resume=allow_resume):
+        return dest.stat().st_size
+
     req = urllib.request.Request(
         url,
         headers={
             "User-Agent": "BootFrameStudio-Installer/3.0",
             "Accept": "application/vnd.github+json, application/zip, */*",
+            "Connection": "close",
         },
     )
-    start_time = time.monotonic()
-    downloaded = 0
+    last_exc: Exception | None = None
 
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        total_hdr = resp.headers.get("Content-Length")
-        total = int(total_hdr) if total_hdr and total_hdr.isdigit() else 0
-
-        if IS_TTY:
-            sys.stdout.write(HIDE_CURSOR)
+    for attempt in range(1, max(1, retries) + 1):
+        start_time = time.monotonic()
+        downloaded = 0
         try:
-            with dest.open("wb") as out:
-                idx = 0
-                while True:
-                    chunk = resp.read(DOWNLOAD_CHUNK)
-                    if not chunk:
-                        break
-                    downloaded += len(chunk)
-                    if downloaded > MAX_ARCHIVE_BYTES:
-                        raise RuntimeError("Archive exceeds 250 MB safety limit.")
-                    out.write(chunk)
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                total_hdr = resp.headers.get("Content-Length")
+                total = int(total_hdr) if total_hdr and total_hdr.isdigit() else 0
 
+                if IS_TTY:
+                    sys.stdout.write(HIDE_CURSOR)
+                try:
+                    with dest.open("wb") as out:
+                        idx = 0
+                        while True:
+                            chunk = resp.read(DOWNLOAD_CHUNK)
+                            if not chunk:
+                                break
+                            downloaded += len(chunk)
+                            if downloaded > MAX_ARCHIVE_BYTES:
+                                raise RuntimeError("Archive exceeds 250 MB safety limit.")
+                            out.write(chunk)
+
+                            if IS_TTY:
+                                frame = SPINNER_FRAMES[idx % len(SPINNER_FRAMES)]
+                                mb = downloaded / (1024 * 1024)
+                                if total > 0:
+                                    pct = min(100.0, (downloaded / total) * 100.0)
+                                    tot_mb = total / (1024 * 1024)
+                                    sys.stdout.write(
+                                        f"\r  {CYAN}{frame}{RESET} {label} "
+                                        f"{BOLD}{pct:5.1f}%{RESET} {DIM}({mb:.2f}/{tot_mb:.2f} MB){RESET}   "
+                                    )
+                                else:
+                                    sys.stdout.write(f"\r  {CYAN}{frame}{RESET} {label} {DIM}({mb:.2f} MB){RESET}   ")
+                                sys.stdout.flush()
+                                idx += 1
+                finally:
                     if IS_TTY:
-                        frame = SPINNER_FRAMES[idx % len(SPINNER_FRAMES)]
-                        mb = downloaded / (1024 * 1024)
-                        if total > 0:
-                            pct = min(100.0, (downloaded / total) * 100.0)
-                            tot_mb = total / (1024 * 1024)
-                            sys.stdout.write(
-                                f"\r  {CYAN}{frame}{RESET} {label} "
-                                f"{BOLD}{pct:5.1f}%{RESET} {DIM}({mb:.2f}/{tot_mb:.2f} MB){RESET}   "
-                            )
-                        else:
-                            sys.stdout.write(f"\r  {CYAN}{frame}{RESET} {label} {DIM}({mb:.2f} MB){RESET}   ")
-                        sys.stdout.flush()
-                        idx += 1
-        finally:
-            if IS_TTY:
-                sys.stdout.write(SHOW_CURSOR)
+                        sys.stdout.write(SHOW_CURSOR)
 
-    elapsed = time.monotonic() - start_time
-    mb = downloaded / (1024 * 1024)
-    prefix = "\r" if IS_TTY else ""
-    sys.stdout.write(f"{prefix}  {GREEN}{OK_ICON}{RESET} {label} {DIM}({mb:.2f} MB in {elapsed:.1f}s){RESET}            \n")
-    sys.stdout.flush()
-    return downloaded
+            if downloaded == 0:
+                raise http.client.IncompleteRead(b"")
+            if dest.suffix.lower() == ".zip" and not zipfile.is_zipfile(dest):
+                raise zipfile.BadZipFile("Downloaded archive was truncated.")
+
+            elapsed = time.monotonic() - start_time
+            mb = downloaded / (1024 * 1024)
+            prefix = "\r" if IS_TTY else ""
+            sys.stdout.write(f"{prefix}  {GREEN}{OK_ICON}{RESET} {label} {DIM}({mb:.2f} MB in {elapsed:.1f}s){RESET}            \n")
+            sys.stdout.flush()
+            return downloaded
+
+        except urllib.error.HTTPError as exc:
+            if exc.code in {400, 401, 403, 404}:
+                raise
+            last_exc = exc
+        except (urllib.error.URLError, http.client.HTTPException, zipfile.BadZipFile, OSError, TimeoutError) as exc:
+            last_exc = exc
+
+        dest.unlink(missing_ok=True)
+        if attempt < retries:
+            wait_s = min(8, 2 * attempt)
+            prefix = "\r" if IS_TTY else ""
+            sys.stdout.write(
+                f"{prefix}  {YELLOW}[!]{RESET} {label} interrupted ({last_exc}); retrying {attempt + 1}/{retries} in {wait_s}s...            \n"
+            )
+            sys.stdout.flush()
+            time.sleep(wait_s)
+
+    assert last_exc is not None
+    raise last_exc
 
 
 def is_safe_rel_path(rel: str) -> bool:
@@ -735,7 +810,7 @@ def download_full_repository(repo: str, branch: str, install_dir: Path) -> None:
                 if exc.code == 404:
                     continue
                 print(f"  {YELLOW}[!]{RESET} {desc} returned HTTP {exc.code}, trying fallback...")
-            except (urllib.error.URLError, OSError, RuntimeError) as exc:
+            except (urllib.error.URLError, http.client.HTTPException, zipfile.BadZipFile, OSError, TimeoutError, RuntimeError) as exc:
                 last_error = str(exc)
                 print(f"  {YELLOW}[!]{RESET} {desc} failed ({exc}), trying fallback...")
 
@@ -758,7 +833,6 @@ def verify_all(install_dir: Path) -> bool:
 
     checks = [
         ("Flask & Werkzeug", [sys.executable, "-c", "import flask; from werkzeug.utils import secure_filename"]),
-        ("Pillow (PIL)", [sys.executable, "-c", "import PIL"]),
         ("FFmpeg", [ff_bin, "-version"]),
         ("FFprobe", [fp_bin, "-version"]),
     ]
