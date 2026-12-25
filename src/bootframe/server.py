@@ -97,7 +97,7 @@ logging.getLogger("werkzeug").setLevel(logging.ERROR)
 # ─────────────────────────────────────────────────────────────────────────────
 
 APP_NAME = "BootFrame Studio"
-APP_VERSION = "3.0.0"
+APP_VERSION = "3.1.0"
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 UI_DIR = BASE_DIR / "ui"
