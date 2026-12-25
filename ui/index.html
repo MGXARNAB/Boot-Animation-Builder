@@ -15,11 +15,12 @@
       if (t === 'auto') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
       r.dataset.theme = t;
       if (p.accent) r.dataset.accent = p.accent;
+      if (t === 'christmas-light') t = 'christmas';
       const colors = {
         light: '#efecf5',
         amoled: '#000000',
-        christmas: '#0a1410',
-        'christmas-light': '#edf4f0',
+        christmas: '#133528',
+        'christmas-dark': '#0c2019',
       };
       if (m) m.content = colors[t] || '#111116';
     } catch {}
@@ -55,18 +56,39 @@
       <symbol id="i-palette" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r=".75" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".75" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".75" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".75" fill="currentColor"/><path d="M12 2a10 10 0 0 0 0 20c.9 0 1.5-.7 1.5-1.5 0-.4-.1-.7-.4-1-.2-.3-.4-.6-.4-1 0-.8.7-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4.4-4-8-9-8z"/></symbol>
       <symbol id="i-keys" viewBox="0 0 24 24"><rect x="2.5" y="5.5" width="19" height="13" rx="2.5"/><path d="M6.5 9.5h.01M10 9.5h.01M13.5 9.5h.01M17 9.5h.01M8 14h8"/></symbol>
       <symbol id="i-snow" viewBox="0 0 24 24"><path d="M12 2v20M4.93 7l14.14 10M19.07 7 4.93 17M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5M4.5 10.5 7 9.5 6.5 7M19.5 10.5 17 9.5l.5-2.5M4.5 13.5 7 14.5 6.5 17M19.5 13.5 17 14.5l.5 2.5"/></symbol>
+      <symbol id="i-snowman" viewBox="0 0 64 64">
+        <circle cx="32" cy="43" r="14" fill="#fffdf8" stroke="currentColor" stroke-width="2.1"/>
+        <circle cx="32" cy="24" r="9.5" fill="#fffdf8" stroke="currentColor" stroke-width="2.1"/>
+        <path d="M23 16.5h18M26 16.5l1.5-7.5h9l1.5 7.5" fill="#133528" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>
+        <path d="M24 31.5c3 2.2 13 2.2 16 0" stroke="#9e2336" stroke-width="3.2" stroke-linecap="round"/>
+        <path d="M38 32.5l3 7" stroke="#9e2336" stroke-width="3" stroke-linecap="round"/>
+        <circle cx="29" cy="22.5" r="1.35" fill="currentColor" stroke="none"/>
+        <circle cx="35" cy="22.5" r="1.35" fill="currentColor" stroke="none"/>
+        <path d="M32 24.8l5.2 1.4-5.2 1.3z" fill="#d97706" stroke="none"/>
+        <circle cx="32" cy="39" r="1.4" fill="currentColor" stroke="none"/>
+        <circle cx="32" cy="45" r="1.4" fill="currentColor" stroke="none"/>
+        <path d="M18 40l-7-4M46 40l7-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </symbol>
     </defs>
   </svg>
 
   <!-- Studio Command Bar -->
   <header class="topbar">
     <div class="brand">
-      <span class="logo" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg></span>
+      <span class="logo-wrap" aria-hidden="true">
+        <span class="logo"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg></span>
+        <svg class="santa-hat" viewBox="0 0 38 30" aria-hidden="true">
+          <path d="M5 23 C8 8, 20 3, 30 10 C25 12, 22 16, 23 23 Z" fill="#a82336"/>
+          <path d="M7 20 C11 10, 19 6, 27 10" fill="none" stroke="#c83d51" stroke-width="1.4" stroke-linecap="round"/>
+          <rect x="3" y="21" width="22" height="6" rx="3" fill="#fffdf8" stroke="#dfd3be" stroke-width="1"/>
+          <circle cx="31.5" cy="11.5" r="3.6" fill="#fffdf8" stroke="#dfd3be" stroke-width="1"/>
+        </svg>
+      </span>
       <div class="brand-copy">
         <div class="brand-row">
           <h1>BootFrame Studio</h1>
           <span class="desk-tag">STUDIO</span>
-          <span id="xmasBadge" class="xmas-tag hid">HOLIDAY</span>
+          <span id="xmasBadge" class="xmas-tag hid">WORKSHOP</span>
         </div>
         <small>KernelSU / Magisk boot animation builder &middot; Parallel FFmpeg engine</small>
       </div>
@@ -74,8 +96,8 @@
     </div>
 
     <div class="cmd-actions">
-      <button class="t icon-btn" id="xmasBtn" type="button" title="Toggle Christmas theme" aria-label="Toggle Christmas theme" aria-pressed="false">
-        <svg class="ic" aria-hidden="true"><use href="#i-snow"/></svg>
+      <button class="t icon-btn tree-btn" id="xmasBtn" type="button" title="Toggle Winter Night Workshop (Christmas theme)" aria-label="Toggle Christmas theme" aria-pressed="false">
+        <span class="tree-glyph" aria-hidden="true">&#x1F384;</span>
       </button>
 
       <div class="pop-wrap">
@@ -90,8 +112,8 @@
             <option value="amoled">AMOLED Black</option>
             <option value="light">Light</option>
             <option value="auto">System Auto</option>
-            <option value="christmas">Christmas (Festive Pine)</option>
-            <option value="christmas-light">Christmas (Winter Snow)</option>
+            <option value="christmas">Winter Night Workshop (Christmas)</option>
+            <option value="christmas-dark">Winter Night (Dark Pine)</option>
           </select>
           <label id="snowWrap" class="hid"><input type="checkbox" id="snowToggle" checked> Gentle snowfall effect</label>
           <div id="accentWrap">
@@ -126,6 +148,7 @@
       <button class="t hid" id="cancel" type="button">Cancel</button>
       <button id="buildBtn" type="button" disabled title="Ctrl + Enter">Add a video first</button>
     </div>
+    <div id="xmasLights" class="xmas-lights" aria-hidden="true"></div>
   </header>
 
   <div id="depBanner" class="alert-banner hid" role="alert"></div>
@@ -240,6 +263,11 @@
                 <video id="pv" muted playsinline></video>
                 <img id="pi" class="hid" alt="Preview frame">
                 <span id="fbTag" class="fb-tag hid">Frame preview</span>
+                <div id="previewEmpty" class="preview-empty" aria-hidden="true">
+                  <svg class="snowman-art" viewBox="0 0 64 64"><use href="#i-snowman"/></svg>
+                  <span class="empty-caption">Nothing here yet</span>
+                  <small class="empty-sub">Drop a video or bootanimation.zip</small>
+                </div>
               </div>
             </div>
           </div>
@@ -287,11 +315,40 @@
           </h2>
           <div class="bar" id="pbWrap" role="progressbar" aria-label="Build progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="pb"></i></div>
           <div class="stage-row">
-            <span id="stage" class="mu" aria-live="polite">Ready to build</span>
+            <span class="stage-status"><svg id="buildFlake" class="ic spin-flake hid" aria-hidden="true"><use href="#i-snow"/></svg><span id="stage" class="mu" aria-live="polite">Ready to build</span></span>
             <span id="elapsed" class="mu mono"></span>
           </div>
           <div id="log" role="log" aria-live="polite" aria-relevant="additions"></div>
+          <div id="errBanner" class="err-box hid" role="alert">
+            <svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>
+            <span id="errMsg"></span>
+          </div>
           <div id="res" class="hid">
+            <div id="successBanner" class="success-banner" role="status">
+              <div id="giftBox" class="gift-box" aria-hidden="true">
+                <svg viewBox="0 0 48 48">
+                  <g class="gift-sparkles">
+                    <circle cx="11" cy="8" r="2" fill="#e6be5c"/>
+                    <circle cx="24" cy="4" r="2.2" fill="#9e2336"/>
+                    <circle cx="37" cy="8" r="2" fill="#e6be5c"/>
+                  </g>
+                  <g class="gift-lid">
+                    <rect x="7" y="15" width="34" height="7" rx="2.5" fill="#9e2336"/>
+                    <rect x="21" y="15" width="6" height="7" fill="#e6be5c"/>
+                    <path d="M24 15 C18 8, 12 10, 15 15 M24 15 C30 8, 36 10, 33 15" fill="none" stroke="#e6be5c" stroke-width="2.5" stroke-linecap="round"/>
+                  </g>
+                  <g class="gift-body">
+                    <rect x="10" y="23" width="28" height="20" rx="3" fill="#133528"/>
+                    <rect x="21" y="23" width="6" height="20" fill="#e6be5c"/>
+                    <rect x="10" y="30" width="28" height="4" fill="#e6be5c" opacity="0.85"/>
+                  </g>
+                </svg>
+              </div>
+              <div class="success-copy">
+                <strong>Module wrapped &amp; verified!</strong>
+                <small id="successSub" class="mu">Ready to flash in KernelSU / Magisk / APatch</small>
+              </div>
+            </div>
             <pre id="resTxt"></pre>
             <div class="row" style="margin-top:10px">
               <a id="dl" class="btn" href="#">Download module ZIP</a>
@@ -434,7 +491,7 @@
     <div class="credits-head">
       <h2 id="creditsTitle">
         <span class="logo" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg></span>
-        <span>Credits<small id="creditsSub">BootFrame Studio v3.0.0</small></span>
+        <span>Credits<small id="creditsSub">BootFrame Studio v3.1.0</small></span>
       </h2>
       <button class="t" id="closeCredits" type="button"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg> Back to studio</button>
     </div>

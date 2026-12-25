@@ -5,8 +5,8 @@
   const PREF_KEY = 'bootframe_studio_prefs_v1';
   const LEGACY_PREF_KEY = 'bas_desktop_v2_prefs';
   const ORD = { intro: 0, video: 1, loop: 2 };
-  const ALLOWED_THEMES = new Set(['auto', 'dark', 'light', 'amoled', 'christmas', 'christmas-light']);
-  const XMAS_THEMES = new Set(['christmas', 'christmas-light']);
+  const ALLOWED_THEMES = new Set(['auto', 'dark', 'light', 'amoled', 'christmas', 'christmas-dark']);
+  const XMAS_THEMES = new Set(['christmas', 'christmas-dark']);
   const ALLOWED_ACCENTS = new Set(['violet', 'blue', 'green', 'rose', 'amber', 'teal']);
   const FIT_MAP = { crop: 'cover', fit: 'contain', stretch: 'fill' };
   const IC = n => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
@@ -42,6 +42,35 @@
     pendingMetaHandler: null,
     lastFocus: null,
   };
+
+  function buildHeaderLights() {
+    const host = $('xmasLights');
+    if (!host) return;
+    const count = Math.max(8, Math.min(24, Math.floor(window.innerWidth / 76)));
+    const colors = ['b-gold', 'b-cream', 'b-berry', 'b-pine'];
+    host.innerHTML = '';
+    for (let i = 0; i < count; i++) {
+      const b = document.createElement('span');
+      b.className = 'bulb ' + colors[i % colors.length];
+      b.style.animationDelay = ((i % 5) * 0.65).toFixed(2) + 's';
+      host.appendChild(b);
+    }
+  }
+  function triggerGiftPop() {
+    const gb = $('giftBox');
+    if (!gb) return;
+    gb.classList.remove('pop');
+    void gb.offsetWidth;
+    gb.classList.add('pop');
+  }
+  function showBuildError(msg) {
+    $('errMsg').textContent = msg;
+    $('errBanner').classList.remove('hid');
+  }
+  function clearBuildError() {
+    $('errMsg').textContent = '';
+    $('errBanner').classList.add('hid');
+  }
 
   let toastTimer = null;
   function toast(msg) {
@@ -293,6 +322,8 @@
           ? `Build module (${state.clips.length} clip${state.clips.length > 1 ? 's' : ''})`
           : 'Add a video first';
     }
+    $('previewEmpty').classList.toggle('hid', !!P || !!curClip);
+    $('buildFlake').classList.toggle('hid', !state.busy);
     updateTimelineWin();
   }
 
@@ -724,7 +755,9 @@
       `Saved   : ${r.path}\n` +
       `SHA-256 : ${r.sha256}\n\n` +
       r.desc_txt;
+    $('successSub').textContent = `${r.filename} \u00b7 ${r.size_mb} MB \u00b7 ${r.frames} frames`;
     $('res').classList.remove('hid');
+    triggerGiftPop();
   }
 
   function endBuild(statusLabel, stageLabel, errMsg) {
@@ -738,7 +771,7 @@
     document.body.classList.remove('is-building');
     $('cancel').classList.add('hid');
     prog(errMsg ? 0 : 100, stageLabel, statusLabel);
-    if (errMsg) { log(errMsg, 'e'); toast(errMsg); }
+    if (errMsg) { log(errMsg, 'e'); showBuildError(errMsg); toast(errMsg); }
     render();
   }
 
@@ -800,6 +833,7 @@
     state.buildT0 = performance.now();
     document.body.classList.add('is-building');
     $('cancel').classList.remove('hid');
+    clearBuildError();
     $('res').classList.add('hid');
     $('log').innerHTML = '';
     $('elapsed').textContent = '0.0s';
@@ -884,68 +918,120 @@
     };
   }
 
-  /* ---- Lightweight Festive Snowfall Engine (no sound, respects reduced motion) ---- */
+  /* ---- Real Rotating 6-Point Crystal Snowflakes (Offscreen Cached Sprites) ---- */
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const snow = {
     raf: null,
     flakes: [],
+    sprites: [],
+    spriteTheme: '',
     active: false,
     canvas: $('snowCanvas'),
     ctx: null,
   };
 
+  function makeCrystalSprite(variant, isLightBg) {
+    const size = 64;
+    const cv = document.createElement('canvas');
+    cv.width = size;
+    cv.height = size;
+    const c = cv.getContext('2d');
+    const cx = size / 2, cy = size / 2, R = 24;
+    c.translate(cx, cy);
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    const drawGeometry = () => {
+      for (let arm = 0; arm < 6; arm++) {
+        c.save();
+        c.rotate((arm * Math.PI) / 3);
+        c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -R); c.stroke();
+        c.beginPath(); c.moveTo(0, -R * 0.68); c.lineTo(-R * 0.24, -R * 0.88);
+        c.moveTo(0, -R * 0.68); c.lineTo(R * 0.24, -R * 0.88); c.stroke();
+        if (variant !== 2) {
+          c.beginPath(); c.moveTo(0, -R * 0.42); c.lineTo(-R * 0.30, -R * 0.64);
+          c.moveTo(0, -R * 0.42); c.lineTo(R * 0.30, -R * 0.64); c.stroke();
+        } else {
+          c.beginPath(); c.moveTo(0, -R * 0.28); c.lineTo(-R * 0.16, -R * 0.48);
+          c.lineTo(0, -R * 0.64); c.lineTo(R * 0.16, -R * 0.48); c.closePath(); c.stroke();
+        }
+        if (variant === 0) {
+          c.beginPath(); c.moveTo(0, -R * 0.22); c.lineTo(-R * 0.14, -R * 0.34);
+          c.moveTo(0, -R * 0.22); c.lineTo(R * 0.14, -R * 0.34); c.stroke();
+        }
+        c.restore();
+      }
+      c.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3;
+        const px = Math.cos(a) * 3.8, py = Math.sin(a) * 3.8;
+        i === 0 ? c.moveTo(px, py) : c.lineTo(px, py);
+      }
+      c.closePath(); c.stroke();
+    };
+    if (isLightBg) {
+      c.strokeStyle = 'rgba(72, 114, 118, 0.38)'; c.lineWidth = 3.6; drawGeometry();
+      c.strokeStyle = 'rgba(255, 255, 255, 0.96)'; c.lineWidth = 1.9; drawGeometry();
+    } else {
+      c.shadowColor = 'rgba(210, 238, 255, 0.7)'; c.shadowBlur = 4;
+      c.strokeStyle = 'rgba(246, 252, 255, 0.95)'; c.lineWidth = 2.1; drawGeometry();
+    }
+    return cv;
+  }
+
+  function ensureCrystalSprites() {
+    const isLightBg = document.documentElement.dataset.theme === 'christmas';
+    const key = isLightBg ? 'light' : 'dark';
+    if (snow.spriteTheme === key && snow.sprites.length === 3) return;
+    snow.spriteTheme = key;
+    snow.sprites = [makeCrystalSprite(0, isLightBg), makeCrystalSprite(1, isLightBg), makeCrystalSprite(2, isLightBg)];
+  }
+
   function resizeSnow() {
     if (!snow.canvas) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    snow.canvas.width = Math.floor(w * dpr);
-    snow.canvas.height = Math.floor(h * dpr);
+    snow.canvas.width = Math.floor(window.innerWidth * dpr);
+    snow.canvas.height = Math.floor(window.innerHeight * dpr);
     if (snow.ctx) snow.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
   function initFlakes() {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    const count = Math.min(50, Math.max(20, Math.floor(w / 32)));
-    snow.flakes = Array.from({ length: count }, () => ({
+    const w = window.innerWidth, h = window.innerHeight;
+    const count = Math.min(24, Math.max(12, Math.floor(w / 68)));
+    snow.flakes = Array.from({ length: count }, (_, idx) => ({
       x: Math.random() * w,
       y: Math.random() * h,
-      r: 1.2 + Math.random() * 2.2,
-      vy: 0.35 + Math.random() * 0.8,
-      vx: -0.2 + Math.random() * 0.4,
+      size: 14 + Math.random() * 14,
+      vy: 0.24 + Math.random() * 0.38,
+      vx: -0.12 + Math.random() * 0.24,
       phase: Math.random() * Math.PI * 2,
-      alpha: 0.32 + Math.random() * 0.45,
+      rot: Math.random() * Math.PI * 2,
+      vrot: (Math.random() < 0.5 ? -1 : 1) * (0.003 + Math.random() * 0.007),
+      alpha: 0.55 + Math.random() * 0.35,
+      kind: idx % 3,
     }));
   }
 
   function tickSnow() {
-    if (!snow.active || document.hidden) {
-      snow.raf = null;
-      return;
-    }
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    const ctx = snow.ctx;
+    if (!snow.active || document.hidden) { snow.raf = null; return; }
+    const w = window.innerWidth, h = window.innerHeight, ctx = snow.ctx;
     ctx.clearRect(0, 0, w, h);
-    const isLightSnow = document.documentElement.dataset.theme === 'christmas-light';
-    const baseRgb = isLightSnow ? '120, 165, 148' : '255, 250, 245';
-
+    ensureCrystalSprites();
     for (const f of snow.flakes) {
-      f.phase += 0.014;
+      f.phase += 0.01;
+      f.rot += f.vrot;
       f.y += f.vy;
       f.x += f.vx + Math.sin(f.phase) * 0.22;
-      if (f.y > h + 6) {
-        f.y = -6;
-        f.x = Math.random() * w;
-      }
-      if (f.x < -6) f.x = w + 6;
-      else if (f.x > w + 6) f.x = -6;
-
-      ctx.beginPath();
-      ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(${baseRgb}, ${f.alpha})`;
-      ctx.fill();
+      const pad = f.size;
+      if (f.y > h + pad) { f.y = -pad; f.x = Math.random() * w; }
+      if (f.x < -pad) f.x = w + pad;
+      else if (f.x > w + pad) f.x = -pad;
+      const sp = snow.sprites[f.kind];
+      ctx.save();
+      ctx.globalAlpha = f.alpha;
+      ctx.translate(f.x, f.y);
+      ctx.rotate(f.rot);
+      ctx.drawImage(sp, -f.size / 2, -f.size / 2, f.size, f.size);
+      ctx.restore();
     }
     snow.raf = requestAnimationFrame(tickSnow);
   }
@@ -954,14 +1040,16 @@
     const isXmas = XMAS_THEMES.has(document.documentElement.dataset.theme);
     const shouldRun = isXmas && $('snowToggle').checked && !reduceMotion.matches;
     snow.canvas.classList.toggle('hid', !shouldRun);
-
-    if (shouldRun && !snow.active) {
-      snow.active = true;
-      snow.ctx = snow.canvas.getContext('2d');
-      resizeSnow();
-      initFlakes();
-      if (!document.hidden) snow.raf = requestAnimationFrame(tickSnow);
-    } else if (!shouldRun && snow.active) {
+    if (shouldRun) {
+      ensureCrystalSprites();
+      if (!snow.active) {
+        snow.active = true;
+        snow.ctx = snow.canvas.getContext('2d');
+        resizeSnow();
+        initFlakes();
+        if (!document.hidden) snow.raf = requestAnimationFrame(tickSnow);
+      }
+    } else if (snow.active) {
       snow.active = false;
       if (snow.raf) cancelAnimationFrame(snow.raf);
       snow.raf = null;
@@ -969,7 +1057,7 @@
     }
   }
 
-  window.addEventListener('resize', () => { if (snow.active) resizeSnow(); }, { passive: true });
+  window.addEventListener('resize', () => { buildHeaderLights(); if (snow.active) resizeSnow(); }, { passive: true });
   document.addEventListener('visibilitychange', () => {
     if (snow.active && !document.hidden && !snow.raf) snow.raf = requestAnimationFrame(tickSnow);
   });
@@ -1404,7 +1492,7 @@
   $('copyLogBtn').onclick = async () => {
     try { await navigator.clipboard.writeText($('log').innerText); toast('Logs copied'); } catch { toast('Clipboard unavailable'); }
   };
-  $('clearLogBtn').onclick = () => { $('log').innerHTML = ''; };
+  $('clearLogBtn').onclick = () => { $('log').innerHTML = ''; clearBuildError(); };
 
   const PREF_SET = new Set([...PIDS, 'theme', 'preset']);
   document.addEventListener('input', e => { if (e.target && PREF_SET.has(e.target.id)) save(); });
@@ -1440,6 +1528,7 @@
   }, { passive: true });
 
   // Bootstrap
+  buildHeaderLights();
   applyAccent('violet');
   load();
   applyTheme();
