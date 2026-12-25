@@ -8,8 +8,8 @@ const AVATAR_FILES = { avAuthor: 'avatar.png', avPorter: 'avatar2.png' };
   const $ = i => document.getElementById(i);
   const ORD = { intro: 0, video: 1, loop: 2 };
   const ALLOWED_MEDIA = new Set(['system/product/media', 'system/media', 'system/system_ext/media']);
-  const ALLOWED_THEMES = new Set(['auto', 'dark', 'light', 'amoled', 'christmas', 'christmas-light']);
-  const XMAS_THEMES = new Set(['christmas', 'christmas-light']);
+  const ALLOWED_THEMES = new Set(['auto', 'dark', 'light', 'amoled', 'christmas', 'christmas-dark']);
+  const XMAS_THEMES = new Set(['christmas', 'christmas-dark']);
   const ALLOWED_ACCENTS = new Set(['violet', 'blue', 'green', 'rose', 'amber', 'teal']);
   const FIT_MAP = { crop: 'cover', fit: 'contain', stretch: 'fill' };
   const WIN_RESERVED = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i;
@@ -36,12 +36,34 @@ const AVATAR_FILES = { avAuthor: 'avatar.png', avPorter: 'avatar2.png' };
   let lastFocus = null;
 
   let toastTimer = null;
-  function toast(msg) {
+  function toast(msg, isError = false) {
     const el = $('toast');
-    el.textContent = msg;
+    el.textContent = isError ? 'Notice: ' + msg : msg;
+    el.classList.toggle('is-err', !!isError);
     el.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+    toastTimer = setTimeout(() => el.classList.remove('show'), isError ? 3600 : 2600);
+  }
+
+  function showBuildError(msg) {
+    $('errMsg').textContent = msg;
+    $('errBanner').classList.remove('hid');
+  }
+  function clearBuildError() {
+    $('errMsg').textContent = '';
+    $('errBanner').classList.add('hid');
+  }
+
+  function triggerGiftPop() {
+    const gb = $('giftBox');
+    if (!gb) return;
+    gb.classList.remove('pop');
+    void gb.offsetWidth;
+    gb.classList.add('pop');
+  }
+
+  function emptyStateHtml(text) {
+    return `<div class="empty-state"><svg class="snowman-mini" viewBox="0 0 64 64" aria-hidden="true"><use href="#i-snowman"/></svg><span>${text}</span></div>`;
   }
 
   /* ---- CRC32 & ZIP Writer ---- */
@@ -106,7 +128,7 @@ const AVATAR_FILES = { avAuthor: 'avatar.png', avPorter: 'avatar2.png' };
     const box = $('log');
     const d = document.createElement('div');
     d.className = c;
-    d.textContent = '\u203a ' + m;
+    d.textContent = (c === 'e' ? 'Error: ' : '\u203a ') + m;
     box.appendChild(d);
     while (box.childElementCount > 400) box.removeChild(box.firstElementChild);
     box.scrollTop = box.scrollHeight;
@@ -224,30 +246,36 @@ const AVATAR_FILES = { avAuthor: 'avatar.png', avPorter: 'avatar2.png' };
 
     const o = ordered();
     $('cnt').textContent = premade ? 'PREMADE' : `${clips.length} / 3`;
-    $('list').innerHTML = '';
-    base().forEach(c => {
-      const d = document.createElement('div');
-      d.className = 'clip' + (c.id === act ? ' on' : '');
-      d.innerHTML = '<span></span><span class="clip-right"><b class="pill"></b> <button type="button" class="x" title="Remove" aria-label="Remove clip">' + IC('close') + '</button></span>';
-      d.children[0].textContent = `${c.part} \u00b7 ${c.name}`;
-      d.querySelector('b').textContent = c.role;
-      d.onclick = e => {
-        if (busy) return;
-        if (e.target.closest('.x')) {
-          URL.revokeObjectURL(c.url);
-          clips = clips.filter(k => k.id !== c.id);
-          if (act === c.id) act = clips[0]?.id || null;
-          render();
-          pick();
-          drawEx();
-        } else {
-          act = c.id;
-          render();
-          pick();
-        }
-      };
-      $('list').appendChild(d);
-    });
+    const listBox = $('list');
+    listBox.innerHTML = '';
+    const bList = base();
+    if (!bList.length) {
+      listBox.innerHTML = emptyStateHtml('Nothing here yet &mdash; drop or pick a video above.');
+    } else {
+      bList.forEach(c => {
+        const d = document.createElement('div');
+        d.className = 'clip' + (c.id === act ? ' on' : '');
+        d.innerHTML = '<span></span><span class="clip-right"><b class="pill"></b> <button type="button" class="x" title="Remove" aria-label="Remove clip">' + IC('close') + '</button></span>';
+        d.children[0].textContent = `${c.part} \u00b7 ${c.name}`;
+        d.querySelector('b').textContent = c.role;
+        d.onclick = e => {
+          if (busy) return;
+          if (e.target.closest('.x')) {
+            URL.revokeObjectURL(c.url);
+            clips = clips.filter(k => k.id !== c.id);
+            if (act === c.id) act = clips[0]?.id || null;
+            render();
+            pick();
+            drawEx();
+          } else {
+            act = c.id;
+            render();
+            pick();
+          }
+        };
+        listBox.appendChild(d);
+      });
+    }
 
     const cur = activeClip();
     const totalF = o.reduce((a, c) => a + nFrames(c), 0);
@@ -260,7 +288,6 @@ const AVATAR_FILES = { avAuthor: 'avatar.png', avPorter: 'avatar2.png' };
     }
     $('qWrap').classList.toggle('hid', $('fmt').value !== 'jpg');
 
-    // Estimated module size
     const cw = W(), ch = H();
     const px = cw * ch;
     const bpp = $('fmt').value === 'jpg'
@@ -279,15 +306,16 @@ const AVATAR_FILES = { avAuthor: 'avatar.png', avPorter: 'avatar2.png' };
 
     $('phone').style.aspectRatio = cw + '/' + ch;
     $('phone').classList.toggle('landscape', cw > ch);
-    $('phone').style.background = '#000';
     $('dim').textContent = `${cw}\u00d7${ch} \u00b7 ${fps()} FPS \u00b7 ${$('scale').value.toUpperCase()}`;
     $('pv').style.objectFit = FIT_MAP[$('scale').value] || 'cover';
-    $('pv').style.background = '#000';
 
-    $('tlWrap').classList.toggle('disabled', !cur && !premade);
-    $('play').disabled = busy || (!premade && !cur);
+    const hasMedia = !!cur || !!premade;
+    $('previewEmpty').classList.toggle('hid', hasMedia);
+    $('tlWrap').classList.toggle('disabled', !hasMedia);
+    $('play').disabled = busy || !hasMedia;
     $('playSeq').disabled = busy || (!premade && !clips.length);
     $('setStartBtn').disabled = busy || !!premade || !cur;
+    $('buildFlake').classList.toggle('hid', !busy);
 
     applyMode();
     updateTimelineWin();
@@ -317,7 +345,7 @@ const AVATAR_FILES = { avAuthor: 'avatar.png', avPorter: 'avatar2.png' };
       v.removeAttribute('src');
       v.dataset.id = '';
       v.load();
-      $('tlLabel').textContent = 'No media loaded';
+      $('tlLabel').textContent = 'Nothing here yet';
       $('tlTime').textContent = '0.0s / 0.0s';
       setTimeline(0);
       render();
@@ -565,13 +593,13 @@ const AVATAR_FILES = { avAuthor: 'avatar.png', avPorter: 'avatar2.png' };
   /* ---- Video Adding ---- */
   function addFiles(fl) {
     if (busy) return;
-    if (premade || loadingPremade) { toast('Remove the premade ZIP first.'); return; }
+    if (premade || loadingPremade) { toast('Remove the premade ZIP first.', true); return; }
     for (const f of fl) {
       if (!f.type.startsWith('video/') && !/\.(mp4|mkv|mov|webm|m4v|avi|3gp|ts|flv)$/i.test(f.name)) {
-        toast(`${f.name} is not a supported video.`);
+        toast(`${f.name} is not a supported video.`, true);
         continue;
       }
-      if (clips.length + pending >= 3) { toast('Maximum 3 clips allowed.'); break; }
+      if (clips.length + pending >= 3) { toast('Maximum 3 clips allowed.', true); break; }
       pending++;
       const u = URL.createObjectURL(f);
       const v = document.createElement('video');
@@ -602,7 +630,7 @@ const AVATAR_FILES = { avAuthor: 'avatar.png', avPorter: 'avatar2.png' };
         settled = true; pending--;
         cleanup();
         URL.revokeObjectURL(u);
-        toast(`Browser cannot decode ${f.name}. Try MP4 (H.264) or WebM.`);
+        toast(`Browser cannot decode ${f.name}. Try MP4 (H.264) or WebM.`, true);
       };
       v.src = u;
       v.load();
@@ -965,6 +993,7 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
     if (busy || !clips.length) return;
     stopSequence();
     stopPremade();
+    clearBuildError();
     const v = $('pv');
     v.pause(); setPlay(false); v.style.opacity = '.001';
     busy = true; cancel = false;
@@ -1016,8 +1045,9 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
       if (pool) pool.destroy();
       const msg = e.message || String(e);
       log(msg, 'e');
-      prog(0, 'Failed');
-      toast(msg);
+      prog(0, 'Build stopped');
+      showBuildError(msg);
+      toast(msg, true);
     }
 
     v.pause(); v.playbackRate = 1; v.style.opacity = '';
@@ -1087,10 +1117,12 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
     } catch {}
     lastSha = sha;
 
+    const secs = ((performance.now() - t0) / 1000).toFixed(1);
     if (url) URL.revokeObjectURL(url);
     url = URL.createObjectURL(mod);
     $('dl').href = url;
     $('dl').download = on;
+    $('successSub').textContent = `${on} \u00b7 ${fmtSize(mod.size)} \u00b7 built in ${secs}s`;
     $('resTxt').textContent =
       `File    : ${on}\n` +
       `Size    : ${fmtSize(mod.size)}\n` +
@@ -1098,9 +1130,10 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
       `Target  : ${media}\n` +
       `SHA-256 : ${sha}\n\n${desc}`;
     $('res').classList.remove('hid');
-    prog(100, `Done in ${((performance.now() - t0) / 1000).toFixed(1)}s`);
+    triggerGiftPop();
+    prog(100, `Done in ${secs}s`);
     log('Module ready \u2014 click Download.', 'k');
-    toast('Module verified & ready!');
+    toast('Module ready to download!');
   }
 
   function mergeProps(p, lines) {
@@ -1222,13 +1255,13 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
 
   async function loadPremade(file, z) {
     if (busy || loadingPremade) return;
-    if (clips.length || pending) { toast('Remove video clips before loading a premade ZIP.'); return; }
+    if (clips.length || pending) { toast('Remove video clips before loading a premade ZIP.', true); return; }
     loadingPremade = true;
     try {
       z = z || await openZip(file);
       const P = await inspectPremade(z, file);
       if (busy) return;
-      if (clips.length || pending) { toast('Remove video clips before loading a premade ZIP.'); return; }
+      if (clips.length || pending) { toast('Remove video clips before loading a premade ZIP.', true); return; }
       clearPremade();
       premade = P;
       pick();
@@ -1243,7 +1276,7 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
         setTimeline(0);
       }
       toast(`Loaded premade ${P.name}`);
-    } catch (e) { toast(e.message || 'Invalid bootanimation.zip'); }
+    } catch (e) { toast(e.message || 'Invalid bootanimation.zip', true); }
     finally { loadingPremade = false; }
   }
 
@@ -1321,10 +1354,8 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
     $('frames').textContent = P.total + ' frames';
     $('phone').style.aspectRatio = P.w + '/' + P.h;
     $('phone').classList.toggle('landscape', P.w > P.h);
-    $('phone').style.background = '#000';
     $('dim').textContent = `${P.w}\u00d7${P.h} \u00b7 ${P.fps} FPS \u00b7 PREMADE`;
     $('pi').style.objectFit = 'contain';
-    $('pi').style.background = '#000';
     $('play').disabled = busy;
     $('playSeq').disabled = busy;
     $('setStartBtn').disabled = true;
@@ -1335,6 +1366,7 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
   async function buildPremade() {
     if (busy) return;
     stopPremade();
+    clearBuildError();
     busy = true; cancel = false;
     document.body.classList.add('is-building');
     $('log').innerHTML = '';
@@ -1367,8 +1399,9 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
     } catch (e) {
       const msg = e.message || String(e);
       log(msg, 'e');
-      prog(0, 'Failed');
-      toast(msg);
+      prog(0, 'Build stopped');
+      showBuildError(msg);
+      toast(msg, true);
     }
     busy = false;
     document.body.classList.remove('is-building');
@@ -1405,7 +1438,7 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
       drawEx();
       saveNow();
       toast(`Loaded donor ${file.name}`);
-    } catch (e) { toast(e.message || 'Invalid donor ZIP'); }
+    } catch (e) { toast(e.message || 'Invalid donor ZIP', true); }
   }
 
   /* ---- Routing for Dropped / Chosen Files ---- */
@@ -1415,11 +1448,11 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
       const z = await openZip(f);
       if (z.map.has('module.prop') && !z.map.has('desc.txt')) return loadDonor(f, z);
       if (z.map.has('desc.txt')) {
-        if (clips.length || pending) { toast('Remove video clips before loading a premade ZIP.'); return; }
+        if (clips.length || pending) { toast('Remove video clips before loading a premade ZIP.', true); return; }
         return loadPremade(f, z);
       }
-      toast(`${f.name} is neither a bootanimation.zip nor a donor module.`);
-    } catch (e) { toast(e.message || 'Invalid ZIP archive.'); }
+      toast(`${f.name} is neither a bootanimation.zip nor a donor module.`, true);
+    } catch (e) { toast(e.message || 'Invalid ZIP archive.', true); }
   }
   function handle(fl) {
     if (busy) return;
@@ -1476,30 +1509,35 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
 
   async function scan() {
     const my = ++scanId, n = ex.node;
-    const { dirs, files } = await listDir(n);
-    const by = (a, b) => a.name.localeCompare(b.name);
-    if (my !== scanId) return;
-    $('exPath').textContent = [...ex.stack.map(s => s.name), n.name].join(' / ');
-    $('upDir').disabled = !ex.stack.length;
-    const vids = [], boots = [], donors = [], zs = [];
-    for (const f of files.sort(by)) {
-      if (/\.(mp4|mkv|mov|webm|m4v|avi|3gp|ts|flv)$/i.test(f.name)) vids.push(f);
-      else if (/\.zip$/i.test(f.name)) zs.push(f);
-    }
-    const capZs = zs.slice(0, 80);
-    for (let i = 0; i < capZs.length; i += 6) {
+    $('exLoading').classList.remove('hid');
+    try {
+      const { dirs, files } = await listDir(n);
+      const by = (a, b) => a.name.localeCompare(b.name);
       if (my !== scanId) return;
-      await Promise.all(capZs.slice(i, i + 6).map(async f => {
-        try {
-          const z = await openZip(await f.get());
-          if (z.map.has('desc.txt') && !z.map.has('module.prop')) boots.push(f);
-          else if (z.map.has('module.prop') && !z.map.has('desc.txt')) donors.push(f);
-        } catch {}
-      }));
+      $('exPath').textContent = [...ex.stack.map(s => s.name), n.name].join(' / ');
+      $('upDir').disabled = !ex.stack.length;
+      const vids = [], boots = [], donors = [], zs = [];
+      for (const f of files.sort(by)) {
+        if (/\.(mp4|mkv|mov|webm|m4v|avi|3gp|ts|flv)$/i.test(f.name)) vids.push(f);
+        else if (/\.zip$/i.test(f.name)) zs.push(f);
+      }
+      const capZs = zs.slice(0, 80);
+      for (let i = 0; i < capZs.length; i += 6) {
+        if (my !== scanId) return;
+        await Promise.all(capZs.slice(i, i + 6).map(async f => {
+          try {
+            const z = await openZip(await f.get());
+            if (z.map.has('desc.txt') && !z.map.has('module.prop')) boots.push(f);
+            else if (z.map.has('module.prop') && !z.map.has('desc.txt')) donors.push(f);
+          } catch {}
+        }));
+      }
+      if (my !== scanId) return;
+      ex.dirs = dirs.sort(by); ex.vids = vids; ex.boots = boots.sort(by); ex.donors = donors.sort(by);
+      drawEx();
+    } finally {
+      if (my === scanId) $('exLoading').classList.add('hid');
     }
-    if (my !== scanId) return;
-    ex.dirs = dirs.sort(by); ex.vids = vids; ex.boots = boots.sort(by); ex.donors = donors.sort(by);
-    drawEx();
   }
 
   function row(box, name, tag, on, fn) {
@@ -1533,11 +1571,13 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
         const added = clips.some(c => c.name === f.name);
         row(V, f.name, added ? 'added' : 'add', added, async () => addFiles([await f.get()]));
       });
-    } else V.innerHTML = '<p class="mu">' + (ex.node ? 'No videos here' : 'Open a folder to begin') + '</p>';
+    } else {
+      V.innerHTML = emptyStateHtml(ex.node ? 'Nothing here yet &mdash; no videos in this folder.' : 'Nothing here yet &mdash; open a folder to browse.');
+    }
 
     bs.length
       ? bs.forEach(f => row(B, f.name, 'zip', premade && premade.name === f.name, async () => loadPremade(await f.get())))
-      : (B.innerHTML = '<p class="mu">None found</p>');
+      : (B.innerHTML = '<p class="mu">Nothing here yet</p>');
 
     row(D, 'Built-in KernelSU / Magisk template', 'default', !donor, () => {
       if (busy) return;
@@ -1547,7 +1587,7 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
   }
   drawEx();
 
-  /* ---- Snowfall Engine (Christmas Themes Only, Silent & Reduced-Motion Safe) ---- */
+  /* ---- Gentle Slow Snowfall Engine (few slow flakes, click-through, off-switchable) ---- */
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const snow = { raf: null, flakes: [], active: false, canvas: $('snowCanvas'), ctx: null };
 
@@ -1561,15 +1601,16 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
 
   function initFlakes() {
     const w = window.innerWidth, h = window.innerHeight;
-    const count = Math.min(48, Math.max(18, Math.floor(w / 34)));
+    // Calm, sparse snowfall: 14 to 26 slow flakes
+    const count = Math.min(26, Math.max(14, Math.floor(w / 60)));
     snow.flakes = Array.from({ length: count }, () => ({
       x: Math.random() * w,
       y: Math.random() * h,
-      r: 1.2 + Math.random() * 2.1,
-      vy: 0.35 + Math.random() * 0.75,
-      vx: -0.2 + Math.random() * 0.4,
+      r: 1.8 + Math.random() * 2.2,
+      vy: 0.22 + Math.random() * 0.34,
+      vx: -0.12 + Math.random() * 0.24,
       phase: Math.random() * Math.PI * 2,
-      alpha: 0.32 + Math.random() * 0.44,
+      alpha: 0.38 + Math.random() * 0.36,
     }));
   }
 
@@ -1577,18 +1618,18 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
     if (!snow.active || document.hidden) { snow.raf = null; return; }
     const w = window.innerWidth, h = window.innerHeight, ctx = snow.ctx;
     ctx.clearRect(0, 0, w, h);
-    const isLight = document.documentElement.dataset.theme === 'christmas-light';
-    const rgb = isLight ? '120, 165, 148' : '255, 250, 245';
+    const isCream = document.documentElement.dataset.theme === 'christmas';
+    const fillRgb = isCream ? '168, 186, 178' : '255, 250, 240';
     for (const f of snow.flakes) {
-      f.phase += 0.014;
+      f.phase += 0.01;
       f.y += f.vy;
-      f.x += f.vx + Math.sin(f.phase) * 0.22;
-      if (f.y > h + 6) { f.y = -6; f.x = Math.random() * w; }
-      if (f.x < -6) f.x = w + 6;
-      else if (f.x > w + 6) f.x = -6;
+      f.x += f.vx + Math.sin(f.phase) * 0.16;
+      if (f.y > h + 8) { f.y = -8; f.x = Math.random() * w; }
+      if (f.x < -8) f.x = w + 8;
+      else if (f.x > w + 8) f.x = -8;
       ctx.beginPath();
       ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(${rgb}, ${f.alpha})`;
+      ctx.fillStyle = `rgba(${fillRgb}, ${f.alpha})`;
       ctx.fill();
     }
     snow.raf = requestAnimationFrame(tickSnow);
@@ -1661,7 +1702,8 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
       if (ALLOWED_THEMES.has(p.prevNonXmasTheme) && !XMAS_THEMES.has(p.prevNonXmasTheme)) {
         prevNonXmasTheme = p.prevNonXmasTheme;
       }
-      if (ALLOWED_THEMES.has(p.theme)) $('theme').value = p.theme;
+      const savedTheme = p.theme === 'christmas-light' ? 'christmas' : p.theme;
+      if (ALLOWED_THEMES.has(savedTheme)) $('theme').value = savedTheme;
       if (ALLOWED_ACCENTS.has(p.accent)) {
         root.dataset.accent = p.accent;
         $('accent').value = p.accent;
@@ -1694,7 +1736,7 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
     $('snowWrap').classList.toggle('hid', !isXmas);
     $('accentWrap').classList.toggle('hid', isXmas);
 
-    $('tc').content = getComputedStyle(root).getPropertyValue('--bg').trim() || '#141218';
+    $('tc').content = getComputedStyle(root).getPropertyValue('--hdr-bg').trim() || '#141218';
     syncSnow();
   }
 
@@ -1703,7 +1745,7 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
     $('theme').value = isXmas ? (prevNonXmasTheme || 'dark') : 'christmas';
     applyTheme();
     saveNow();
-    toast(isXmas ? 'Restored studio theme' : 'Christmas theme enabled');
+    toast(isXmas ? 'Switched to normal mode' : 'Winter Night Workshop enabled');
   };
   $('theme').onchange = () => { applyTheme(); saveNow(); };
   $('snowToggle').onchange = () => { syncSnow(); saveNow(); };
@@ -1724,13 +1766,13 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
   };
 
   $('copyShaBtn').onclick = async () => {
-    if (!lastSha || lastSha === 'n/a') return toast('SHA-256 unavailable');
-    try { await navigator.clipboard.writeText(lastSha); toast('SHA-256 copied'); } catch { toast('Clipboard unavailable'); }
+    if (!lastSha || lastSha === 'n/a') return toast('SHA-256 unavailable', true);
+    try { await navigator.clipboard.writeText(lastSha); toast('SHA-256 copied'); } catch { toast('Clipboard unavailable', true); }
   };
   $('copyLogBtn').onclick = async () => {
-    try { await navigator.clipboard.writeText($('log').innerText); toast('Logs copied'); } catch { toast('Clipboard unavailable'); }
+    try { await navigator.clipboard.writeText($('log').innerText); toast('Logs copied'); } catch { toast('Clipboard unavailable', true); }
   };
-  $('clearLogBtn').onclick = () => { $('log').innerHTML = ''; };
+  $('clearLogBtn').onclick = () => { $('log').innerHTML = ''; clearBuildError(); };
 
   document.addEventListener('input', e => { if (e.target && PREF_SET.has(e.target.id)) save(); });
   document.addEventListener('change', e => { if (e.target && PREF_SET.has(e.target.id)) save(); });
