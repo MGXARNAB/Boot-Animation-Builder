@@ -42,7 +42,7 @@ const AVATAR_FILES = { avAuthor: 'avatar.png', avPorter: 'avatar2.png' };
     el.classList.toggle('is-err', !!isError);
     el.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove('show'), isError ? 3600 : 2600);
+    toastTimer = setTimeout(() => el.classList.remove('show'), isError ? 3600 : 2500);
   }
 
   function showBuildError(msg) {
@@ -62,8 +62,28 @@ const AVATAR_FILES = { avAuthor: 'avatar.png', avPorter: 'avatar2.png' };
     gb.classList.add('pop');
   }
 
-  function emptyStateHtml(text) {
-    return `<div class="empty-state"><svg class="snowman-mini" viewBox="0 0 64 64" aria-hidden="true"><use href="#i-snowman"/></svg><span>${text}</span></div>`;
+  function syncSeg(segId, inputId, val) {
+    $(inputId).value = val;
+    document.querySelectorAll(`#${segId} button`).forEach(b => {
+      const on = b.dataset.v === val;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', String(on));
+    });
+  }
+
+  /* ---- Perfectly Round Header Fairy Lights (never stretched into ovals) ---- */
+  function buildHeaderLights() {
+    const host = $('xmasLights');
+    if (!host) return;
+    const count = Math.max(8, Math.min(24, Math.floor(window.innerWidth / 76)));
+    const colors = ['b-gold', 'b-cream', 'b-berry', 'b-pine'];
+    host.innerHTML = '';
+    for (let i = 0; i < count; i++) {
+      const b = document.createElement('span');
+      b.className = 'bulb ' + colors[i % colors.length];
+      b.style.animationDelay = ((i % 5) * 0.65).toFixed(2) + 's';
+      host.appendChild(b);
+    }
   }
 
   /* ---- CRC32 & ZIP Writer ---- */
@@ -248,34 +268,29 @@ const AVATAR_FILES = { avAuthor: 'avatar.png', avPorter: 'avatar2.png' };
     $('cnt').textContent = premade ? 'PREMADE' : `${clips.length} / 3`;
     const listBox = $('list');
     listBox.innerHTML = '';
-    const bList = base();
-    if (!bList.length) {
-      listBox.innerHTML = emptyStateHtml('Nothing here yet &mdash; drop or pick a video above.');
-    } else {
-      bList.forEach(c => {
-        const d = document.createElement('div');
-        d.className = 'clip' + (c.id === act ? ' on' : '');
-        d.innerHTML = '<span></span><span class="clip-right"><b class="pill"></b> <button type="button" class="x" title="Remove" aria-label="Remove clip">' + IC('close') + '</button></span>';
-        d.children[0].textContent = `${c.part} \u00b7 ${c.name}`;
-        d.querySelector('b').textContent = c.role;
-        d.onclick = e => {
-          if (busy) return;
-          if (e.target.closest('.x')) {
-            URL.revokeObjectURL(c.url);
-            clips = clips.filter(k => k.id !== c.id);
-            if (act === c.id) act = clips[0]?.id || null;
-            render();
-            pick();
-            drawEx();
-          } else {
-            act = c.id;
-            render();
-            pick();
-          }
-        };
-        listBox.appendChild(d);
-      });
-    }
+    base().forEach(c => {
+      const d = document.createElement('div');
+      d.className = 'clip' + (c.id === act ? ' on' : '');
+      d.innerHTML = '<span></span><span class="clip-right"><b class="pill"></b> <button type="button" class="x" title="Remove" aria-label="Remove clip">' + IC('close') + '</button></span>';
+      d.children[0].textContent = `${c.part} \u00b7 ${c.name}`;
+      d.querySelector('b').textContent = c.role;
+      d.onclick = e => {
+        if (busy) return;
+        if (e.target.closest('.x')) {
+          URL.revokeObjectURL(c.url);
+          clips = clips.filter(k => k.id !== c.id);
+          if (act === c.id) act = clips[0]?.id || null;
+          render();
+          pick();
+          drawEx();
+        } else {
+          act = c.id;
+          render();
+          pick();
+        }
+      };
+      listBox.appendChild(d);
+    });
 
     const cur = activeClip();
     const totalF = o.reduce((a, c) => a + nFrames(c), 0);
@@ -294,7 +309,9 @@ const AVATAR_FILES = { avAuthor: 'avatar.png', avPorter: 'avatar2.png' };
       ? Math.max(0.05, 0.24 - (Math.max(2, Math.min(8, +$('q').value || 3)) - 2) * 0.028)
       : 0.43;
     const estMb = totalF > 0 ? Math.max(0.2, (totalF * px * bpp * ($('dark').checked ? 2 : 1)) / 1048576) : 0;
-    $('estSize').textContent = estMb > 0 ? `~${estMb < 10 ? estMb.toFixed(1) : Math.round(estMb)} MB est.` : '~0 MB est.';
+    $('estSize').textContent = premade
+      ? fmtSize(premade.size)
+      : (estMb > 0 ? `~${estMb < 10 ? estMb.toFixed(1) : Math.round(estMb)} MB est.` : '~0 MB est.');
 
     const ok = clips.length && !busy;
     $('buildBtn').disabled = !ok;
@@ -437,7 +454,14 @@ const AVATAR_FILES = { avAuthor: 'avatar.png', avPorter: 'avatar2.png' };
     }
   }
 
-  /* ---- Clip Editor & Preview Events ---- */
+  /* ---- Clip Editor & Segmented Control Events ---- */
+  document.querySelectorAll('#scaleSeg button').forEach(b => {
+    b.onclick = () => { syncSeg('scaleSeg', 'scale', b.dataset.v); render(); save(); };
+  });
+  document.querySelectorAll('#fmtSeg button').forEach(b => {
+    b.onclick = () => { syncSeg('fmtSeg', 'fmt', b.dataset.v); render(); save(); };
+  });
+
   $('role').onchange = e => {
     edit(c => {
       if (e.target.value === 'loop') {
@@ -474,7 +498,7 @@ const AVATAR_FILES = { avAuthor: 'avatar.png', avPorter: 'avatar2.png' };
   $('ptype').onchange = e => edit(c => { c.ptype = c.role === 'loop' ? 'p' : (e.target.value === 'c' ? 'c' : 'p'); });
   $('pad').onchange = e => edit(c => { c.pad = e.target.checked; });
 
-  ['tpl', 'fps', 'w', 'h', 'scale', 'fmt', 'q', 'dark', 'split', 'introLen'].forEach(i => {
+  ['tpl', 'fps', 'w', 'h', 'q', 'dark', 'split', 'introLen'].forEach(i => {
     $(i).addEventListener('input', () => {
       if (i === 'w' || i === 'h') syncPresetSelect();
       render();
@@ -1468,7 +1492,7 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
   const FSA = !!window.showDirectoryPicker;
   $('exNote').textContent = FSA
     ? 'Browse folders on this device \u2014 nothing is uploaded.'
-    : 'Your browser can\u2019t browse folders live; picking a folder loads its whole tree (use Chrome/Edge for live browsing).';
+    : 'Picking a folder loads its files locally (use Chrome/Edge for live folder browsing).';
   $('openDir').onclick = async () => {
     if (FSA) {
       try { const h = await showDirectoryPicker(); ex = { stack: [], node: { h, name: h.name } }; scan(); } catch {}
@@ -1572,12 +1596,12 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
         row(V, f.name, added ? 'added' : 'add', added, async () => addFiles([await f.get()]));
       });
     } else {
-      V.innerHTML = emptyStateHtml(ex.node ? 'Nothing here yet &mdash; no videos in this folder.' : 'Nothing here yet &mdash; open a folder to browse.');
+      V.innerHTML = '<p class="mu">' + (ex.node ? 'No videos in this folder' : 'Open a folder to browse') + '</p>';
     }
 
     bs.length
       ? bs.forEach(f => row(B, f.name, 'zip', premade && premade.name === f.name, async () => loadPremade(await f.get())))
-      : (B.innerHTML = '<p class="mu">Nothing here yet</p>');
+      : (B.innerHTML = '<p class="mu">None found</p>');
 
     row(D, 'Built-in KernelSU / Magisk template', 'default', !donor, () => {
       if (busy) return;
@@ -1587,9 +1611,123 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
   }
   drawEx();
 
-  /* ---- Gentle Slow Snowfall Engine (few slow flakes, click-through, off-switchable) ---- */
+  /* ---- Real Rotating 6-Point Crystal Snowflakes (Offscreen Cached Sprites) ---- */
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  const snow = { raf: null, flakes: [], active: false, canvas: $('snowCanvas'), ctx: null };
+  const snow = {
+    raf: null,
+    flakes: [],
+    sprites: [],
+    spriteTheme: '',
+    active: false,
+    canvas: $('snowCanvas'),
+    ctx: null,
+  };
+
+  function makeCrystalSprite(variant, isLightBg) {
+    const size = 64;
+    const cv = document.createElement('canvas');
+    cv.width = size;
+    cv.height = size;
+    const c = cv.getContext('2d');
+    const cx = size / 2, cy = size / 2, R = 24;
+
+    c.translate(cx, cy);
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+
+    const drawGeometry = () => {
+      for (let arm = 0; arm < 6; arm++) {
+        c.save();
+        c.rotate((arm * Math.PI) / 3);
+
+        // Main crystal shaft
+        c.beginPath();
+        c.moveTo(0, 0);
+        c.lineTo(0, -R);
+        c.stroke();
+
+        // Outer chevron branches
+        c.beginPath();
+        c.moveTo(0, -R * 0.68);
+        c.lineTo(-R * 0.24, -R * 0.88);
+        c.moveTo(0, -R * 0.68);
+        c.lineTo(R * 0.24, -R * 0.88);
+        c.stroke();
+
+        // Mid chevron branches
+        if (variant !== 2) {
+          c.beginPath();
+          c.moveTo(0, -R * 0.42);
+          c.lineTo(-R * 0.30, -R * 0.64);
+          c.moveTo(0, -R * 0.42);
+          c.lineTo(R * 0.30, -R * 0.64);
+          c.stroke();
+        } else {
+          // Geometric diamond prism on arm
+          c.beginPath();
+          c.moveTo(0, -R * 0.28);
+          c.lineTo(-R * 0.16, -R * 0.48);
+          c.lineTo(0, -R * 0.64);
+          c.lineTo(R * 0.16, -R * 0.48);
+          c.closePath();
+          c.stroke();
+        }
+
+        // Inner small spur on variant 0
+        if (variant === 0) {
+          c.beginPath();
+          c.moveTo(0, -R * 0.22);
+          c.lineTo(-R * 0.14, -R * 0.34);
+          c.moveTo(0, -R * 0.22);
+          c.lineTo(R * 0.14, -R * 0.34);
+          c.stroke();
+        }
+
+        c.restore();
+      }
+
+      // Tiny hexagonal core
+      c.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3;
+        const px = Math.cos(a) * 3.8;
+        const py = Math.sin(a) * 3.8;
+        i === 0 ? c.moveTo(px, py) : c.lineTo(px, py);
+      }
+      c.closePath();
+      c.stroke();
+    };
+
+    if (isLightBg) {
+      // Subtle icy-pine outline halo first so white crystal reads crisply on warm cream
+      c.strokeStyle = 'rgba(72, 114, 118, 0.38)';
+      c.lineWidth = 3.6;
+      drawGeometry();
+      c.strokeStyle = 'rgba(255, 255, 255, 0.96)';
+      c.lineWidth = 1.9;
+      drawGeometry();
+    } else {
+      c.shadowColor = 'rgba(210, 238, 255, 0.7)';
+      c.shadowBlur = 4;
+      c.strokeStyle = 'rgba(246, 252, 255, 0.95)';
+      c.lineWidth = 2.1;
+      drawGeometry();
+    }
+    return cv;
+  }
+
+  function ensureCrystalSprites() {
+    const theme = document.documentElement.dataset.theme;
+    const isLightBg = theme === 'christmas';
+    const key = isLightBg ? 'light' : 'dark';
+    if (snow.spriteTheme === key && snow.sprites.length === 3) return;
+    snow.spriteTheme = key;
+    snow.sprites = [
+      makeCrystalSprite(0, isLightBg),
+      makeCrystalSprite(1, isLightBg),
+      makeCrystalSprite(2, isLightBg),
+    ];
+  }
 
   function resizeSnow() {
     if (!snow.canvas) return;
@@ -1601,16 +1739,18 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
 
   function initFlakes() {
     const w = window.innerWidth, h = window.innerHeight;
-    // Calm, sparse snowfall: 14 to 26 slow flakes
-    const count = Math.min(26, Math.max(14, Math.floor(w / 60)));
-    snow.flakes = Array.from({ length: count }, () => ({
+    const count = Math.min(24, Math.max(12, Math.floor(w / 68)));
+    snow.flakes = Array.from({ length: count }, (_, idx) => ({
       x: Math.random() * w,
       y: Math.random() * h,
-      r: 1.8 + Math.random() * 2.2,
-      vy: 0.22 + Math.random() * 0.34,
+      size: 14 + Math.random() * 14,
+      vy: 0.24 + Math.random() * 0.38,
       vx: -0.12 + Math.random() * 0.24,
       phase: Math.random() * Math.PI * 2,
-      alpha: 0.38 + Math.random() * 0.36,
+      rot: Math.random() * Math.PI * 2,
+      vrot: (Math.random() < 0.5 ? -1 : 1) * (0.003 + Math.random() * 0.007),
+      alpha: 0.55 + Math.random() * 0.35,
+      kind: idx % 3,
     }));
   }
 
@@ -1618,19 +1758,25 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
     if (!snow.active || document.hidden) { snow.raf = null; return; }
     const w = window.innerWidth, h = window.innerHeight, ctx = snow.ctx;
     ctx.clearRect(0, 0, w, h);
-    const isCream = document.documentElement.dataset.theme === 'christmas';
-    const fillRgb = isCream ? '168, 186, 178' : '255, 250, 240';
+    ensureCrystalSprites();
+
     for (const f of snow.flakes) {
       f.phase += 0.01;
+      f.rot += f.vrot;
       f.y += f.vy;
-      f.x += f.vx + Math.sin(f.phase) * 0.16;
-      if (f.y > h + 8) { f.y = -8; f.x = Math.random() * w; }
-      if (f.x < -8) f.x = w + 8;
-      else if (f.x > w + 8) f.x = -8;
-      ctx.beginPath();
-      ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(${fillRgb}, ${f.alpha})`;
-      ctx.fill();
+      f.x += f.vx + Math.sin(f.phase) * 0.22;
+      const pad = f.size;
+      if (f.y > h + pad) { f.y = -pad; f.x = Math.random() * w; }
+      if (f.x < -pad) f.x = w + pad;
+      else if (f.x > w + pad) f.x = -pad;
+
+      const sp = snow.sprites[f.kind];
+      ctx.save();
+      ctx.globalAlpha = f.alpha;
+      ctx.translate(f.x, f.y);
+      ctx.rotate(f.rot);
+      ctx.drawImage(sp, -f.size / 2, -f.size / 2, f.size, f.size);
+      ctx.restore();
     }
     snow.raf = requestAnimationFrame(tickSnow);
   }
@@ -1639,13 +1785,16 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
     const isXmas = XMAS_THEMES.has(document.documentElement.dataset.theme);
     const shouldRun = isXmas && $('snowToggle').checked && !reduceMotion.matches;
     snow.canvas.classList.toggle('hid', !shouldRun);
-    if (shouldRun && !snow.active) {
-      snow.active = true;
-      snow.ctx = snow.canvas.getContext('2d');
-      resizeSnow();
-      initFlakes();
-      if (!document.hidden) snow.raf = requestAnimationFrame(tickSnow);
-    } else if (!shouldRun && snow.active) {
+    if (shouldRun) {
+      ensureCrystalSprites();
+      if (!snow.active) {
+        snow.active = true;
+        snow.ctx = snow.canvas.getContext('2d');
+        resizeSnow();
+        initFlakes();
+        if (!document.hidden) snow.raf = requestAnimationFrame(tickSnow);
+      }
+    } else if (snow.active) {
       snow.active = false;
       if (snow.raf) cancelAnimationFrame(snow.raf);
       snow.raf = null;
@@ -1653,13 +1802,16 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
     }
   }
 
-  window.addEventListener('resize', () => { if (snow.active) resizeSnow(); }, { passive: true });
+  window.addEventListener('resize', () => {
+    buildHeaderLights();
+    if (snow.active) resizeSnow();
+  }, { passive: true });
   document.addEventListener('visibilitychange', () => {
     if (snow.active && !document.hidden && !snow.raf) snow.raf = requestAnimationFrame(tickSnow);
   });
   reduceMotion.addEventListener('change', syncSnow);
 
-  /* ---- Theme, Preferences & Non-Destructive Legacy Migration ---- */
+  /* ---- Theme, Accent Swatches, Preferences & Legacy Migration ---- */
   const root = document.documentElement;
   const PREF = 'bootframe_web_prefs_v1';
   const LEGACY_PREF = 'bas_prefs_v1';
@@ -1677,6 +1829,18 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
   function save() {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(saveNow, 150);
+  }
+
+  function applyAccent(name) {
+    if (!ALLOWED_ACCENTS.has(name)) return;
+    root.dataset.accent = name;
+    $('accent').value = name;
+    document.querySelectorAll('#swatches .sw').forEach(b => {
+      const on = b.dataset.a === name;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', String(on));
+    });
+    applyTheme();
   }
 
   function readAndMigratePrefs() {
@@ -1704,10 +1868,7 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
       }
       const savedTheme = p.theme === 'christmas-light' ? 'christmas' : p.theme;
       if (ALLOWED_THEMES.has(savedTheme)) $('theme').value = savedTheme;
-      if (ALLOWED_ACCENTS.has(p.accent)) {
-        root.dataset.accent = p.accent;
-        $('accent').value = p.accent;
-      }
+      if (ALLOWED_ACCENTS.has(p.accent)) applyAccent(p.accent);
       PIDS.forEach(i => {
         if (!Object.prototype.hasOwnProperty.call(p, i) || p[i] === undefined) return;
         const el = $(i);
@@ -1717,6 +1878,8 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
           if ([...el.options].some(o => o.value === String(p[i]))) el.value = String(p[i]);
         } else el.value = String(p[i]);
       });
+      syncSeg('scaleSeg', 'scale', $('scale').value || 'crop');
+      syncSeg('fmtSeg', 'fmt', $('fmt').value || 'png');
       syncPresetSelect();
     } catch {}
   }
@@ -1736,7 +1899,7 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
     $('snowWrap').classList.toggle('hid', !isXmas);
     $('accentWrap').classList.toggle('hid', isXmas);
 
-    $('tc').content = getComputedStyle(root).getPropertyValue('--hdr-bg').trim() || '#141218';
+    $('tc').content = getComputedStyle(root).getPropertyValue('--hdr-bg').trim() || '#111116';
     syncSnow();
   }
 
@@ -1750,13 +1913,9 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
   $('theme').onchange = () => { applyTheme(); saveNow(); };
   $('snowToggle').onchange = () => { syncSnow(); saveNow(); };
   mq.addEventListener('change', applyTheme);
-  $('accent').onchange = e => {
-    if (ALLOWED_ACCENTS.has(e.target.value)) {
-      root.dataset.accent = e.target.value;
-      applyTheme();
-      saveNow();
-    }
-  };
+  document.querySelectorAll('#swatches .sw').forEach(b => {
+    b.onclick = () => { applyAccent(b.dataset.a); saveNow(); };
+  });
   $('cut').onchange = () => { cutout(); save(); };
   $('resetPrefsBtn').onclick = () => {
     menu(false);
@@ -1810,12 +1969,11 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
   $('openCreditsFoot').onclick = () => showCredits(true);
   $('closeCredits').onclick = () => showCredits(false);
 
-  /* ---- Burger Menu ---- */
+  /* ---- Appearance Popover Menu ---- */
   const mb = $('menuBtn'), mn = $('menu');
   function menu(o) {
     mn.classList.toggle('hid', !o);
     mb.setAttribute('aria-expanded', String(o));
-    mb.innerHTML = IC(o ? 'close' : 'menu');
   }
   mb.onclick = e => { e.stopPropagation(); menu(mn.classList.contains('hid')); };
   document.addEventListener('click', e => { if (!mn.contains(e.target) && !mb.contains(e.target)) menu(false); });
@@ -1836,7 +1994,7 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
   });
   window.addEventListener('beforeunload', e => { if (busy) { e.preventDefault(); e.returnValue = ''; } });
 
-  /* ---- Responsive Bottom Tabs (narrow screens) ---- */
+  /* ---- Responsive Bottom Tabs (Mobile) ---- */
   function tab(n) {
     document.body.dataset.tab = n;
     document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === n));
@@ -1847,7 +2005,7 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
   /* ---- Material 3 Expressive Tactile Ink Ripple ---- */
   document.addEventListener('pointerdown', e => {
     if (reduceMotion.matches || e.button > 0) return;
-    const el = e.target.closest('button:not(:disabled):not(.link-btn), .btn, .clip');
+    const el = e.target.closest('button:not(:disabled):not(.link-btn):not(.sw), .btn, .clip');
     if (!el) return;
     const r = el.getBoundingClientRect();
     const sz = Math.hypot(r.width, r.height) * 2.1;
@@ -1859,6 +2017,8 @@ self.postMessage({id,buf,crc:crc(u8)},[buf])}catch(er){try{bmp.close()}catch{}se
   }, { passive: true });
 
   // Bootstrap
+  buildHeaderLights();
+  applyAccent('violet');
   load();
   applyTheme();
   cutout();

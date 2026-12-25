@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta id="tc" name="theme-color" content="#141218">
+  <meta id="tc" name="theme-color" content="#111116">
   <title>BootFrame Studio (Web)</title>
   <script>
     try {
@@ -17,12 +17,12 @@
       r.dataset.theme = t;
       if (p.accent) r.dataset.accent = p.accent;
       const colors = {
-        light: '#fef7ff',
+        light: '#f3eff9',
         amoled: '#000000',
-        christmas: '#123528',
-        'christmas-dark': '#0b1914',
+        christmas: '#133528',
+        'christmas-dark': '#0c2019',
       };
-      if (m) m.content = colors[t] || '#141218';
+      if (m) m.content = colors[t] || '#111116';
     } catch {}
   </script>
   <link rel="stylesheet" href="style.css">
@@ -30,13 +30,14 @@
 <body data-tab="media">
   <a class="skip-link" href="#workspace">Skip to workspace</a>
 
-  <!-- Few Slow Snowflakes (Christmas mode only; click-through, off-switchable, reduced-motion safe) -->
+  <!-- Real Rotating 6-Point Crystal Snowflakes (Christmas mode only, click-through, reduced-motion safe) -->
   <canvas id="snowCanvas" class="snow-canvas hid" aria-hidden="true"></canvas>
 
   <!-- Inline SVG Icon Sprite -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
       <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+      <symbol id="i-palette" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r=".75" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".75" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".75" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".75" fill="currentColor"/><path d="M12 2a10 10 0 0 0 0 20c.9 0 1.5-.7 1.5-1.5 0-.4-.1-.7-.4-1-.2-.3-.4-.6-.4-1 0-.8.7-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4.4-4-8-9-8z"/></symbol>
       <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
       <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l10.5-6.5a1 1 0 0 0 0-1.8L9.5 4.6A1 1 0 0 0 8 5.5z" fill="currentColor" stroke="none"/></symbol>
       <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor" stroke="none"/></symbol>
@@ -60,14 +61,14 @@
       <symbol id="i-mark" viewBox="0 0 24 24"><path d="M6 4v16M10 12h10M14 8l-4 4 4 4"/></symbol>
       <symbol id="i-snow" viewBox="0 0 24 24"><path d="M12 2v20M4.93 7l14.14 10M19.07 7 4.93 17M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5M4.5 10.5 7 9.5 6.5 7M19.5 10.5 17 9.5l.5-2.5M4.5 13.5 7 14.5 6.5 17M19.5 13.5 17 14.5l.5 2.5"/></symbol>
       <symbol id="i-snowman" viewBox="0 0 64 64">
-        <circle cx="32" cy="43" r="14" fill="#fffdf8" stroke="currentColor" stroke-width="2.2"/>
-        <circle cx="32" cy="24" r="9.5" fill="#fffdf8" stroke="currentColor" stroke-width="2.2"/>
-        <path d="M23 16.5h18M26 16.5l1.5-7.5h9l1.5 7.5" fill="#1b4332" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
-        <path d="M24 31.5c3 2.2 13 2.2 16 0" stroke="#9e2537" stroke-width="3.2" stroke-linecap="round"/>
-        <path d="M38 32.5l3 7" stroke="#9e2537" stroke-width="3" stroke-linecap="round"/>
-        <circle cx="29" cy="22.5" r="1.3" fill="currentColor" stroke="none"/>
-        <circle cx="35" cy="22.5" r="1.3" fill="currentColor" stroke="none"/>
-        <path d="M32 25l5 1.4-5 1.3z" fill="#d97706" stroke="none"/>
+        <circle cx="32" cy="43" r="14" fill="#fffdf8" stroke="currentColor" stroke-width="2.1"/>
+        <circle cx="32" cy="24" r="9.5" fill="#fffdf8" stroke="currentColor" stroke-width="2.1"/>
+        <path d="M23 16.5h18M26 16.5l1.5-7.5h9l1.5 7.5" fill="#133528" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>
+        <path d="M24 31.5c3 2.2 13 2.2 16 0" stroke="#9e2336" stroke-width="3.2" stroke-linecap="round"/>
+        <path d="M38 32.5l3 7" stroke="#9e2336" stroke-width="3" stroke-linecap="round"/>
+        <circle cx="29" cy="22.5" r="1.35" fill="currentColor" stroke="none"/>
+        <circle cx="35" cy="22.5" r="1.35" fill="currentColor" stroke="none"/>
+        <path d="M32 24.8l5.2 1.4-5.2 1.3z" fill="#d97706" stroke="none"/>
         <circle cx="32" cy="39" r="1.4" fill="currentColor" stroke="none"/>
         <circle cx="32" cy="45" r="1.4" fill="currentColor" stroke="none"/>
         <path d="M18 40l-7-4M46 40l7-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
@@ -75,177 +76,195 @@
     </defs>
   </svg>
 
-  <header>
-    <h1>
+  <!-- Studio Command Bar -->
+  <header class="topbar">
+    <div class="brand">
       <span class="logo-wrap" aria-hidden="true">
         <span class="logo"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg></span>
-        <!-- Cosy Santa hat perched on logo in Christmas mode -->
-        <svg class="santa-hat" viewBox="0 0 36 28" aria-hidden="true">
-          <path d="M4 21 C7 7, 19 2, 29 9 C24 11, 21 15, 22 21 Z" fill="#a82436"/>
-          <path d="M4 21 C7 7, 19 2, 29 9" fill="none" stroke="#c9364a" stroke-width="1.4" stroke-linecap="round"/>
-          <rect x="2" y="19" width="22" height="6" rx="3" fill="#fffdf8" stroke="#e4d8c5" stroke-width="1"/>
-          <circle cx="30" cy="11" r="3.6" fill="#fffdf8" stroke="#e4d8c5" stroke-width="1"/>
+        <!-- Cosy Santa hat sitting cleanly on the top-left of the logo -->
+        <svg class="santa-hat" viewBox="0 0 38 30" aria-hidden="true">
+          <path d="M5 23 C8 8, 20 3, 30 10 C25 12, 22 16, 23 23 Z" fill="#a82336"/>
+          <path d="M7 20 C11 10, 19 6, 27 10" fill="none" stroke="#c83d51" stroke-width="1.4" stroke-linecap="round"/>
+          <rect x="3" y="21" width="22" height="6" rx="3" fill="#fffdf8" stroke="#dfd3be" stroke-width="1"/>
+          <circle cx="31.5" cy="11.5" r="3.6" fill="#fffdf8" stroke="#dfd3be" stroke-width="1"/>
         </svg>
       </span>
-      <span>
-        <span class="title-row">BootFrame Studio <span id="xmasBadge" class="xmas-tag hid">WORKSHOP</span></span>
-        <small>KernelSU / Magisk module builder &middot; runs in your browser</small>
-      </span>
-    </h1>
-
-    <div class="row hd">
-      <button class="t hid" id="cancel" type="button">Cancel</button>
-      <button id="buildBtn" type="button" disabled title="Ctrl + Enter">Add a video first</button>
-    </div>
-
-    <div class="hd-icons">
-      <button class="t icon-round tree-btn" id="xmasBtn" type="button" title="Toggle Winter Night Workshop (Christmas theme)" aria-label="Toggle Christmas theme" aria-pressed="false">
-        <span class="tree-glyph" aria-hidden="true">&#x1F384;</span>
-      </button>
-      <button class="t icon-round" id="menuBtn" type="button" aria-label="Appearance and credits menu" aria-haspopup="true" aria-expanded="false" aria-controls="menu">
-        <svg class="ic" aria-hidden="true"><use href="#i-menu"/></svg>
-      </button>
-    </div>
-
-    <div class="menu hid" id="menu" role="dialog" aria-label="Appearance and credits">
-      <h3>Appearance</h3>
-      <label for="theme">Theme</label>
-      <select id="theme" title="Theme">
-        <option value="auto">Auto</option>
-        <option value="dark">Dark</option>
-        <option value="light">Light</option>
-        <option value="amoled">AMOLED</option>
-        <option value="christmas">Winter Night Workshop (Christmas)</option>
-        <option value="christmas-dark">Winter Night (Dark Pine)</option>
-      </select>
-      <label id="snowWrap" class="hid"><input type="checkbox" id="snowToggle" checked> Gentle snowfall</label>
-      <div id="accentWrap">
-        <label for="accent">Accent color</label>
-        <select id="accent" title="Accent">
-          <option value="violet">Violet</option>
-          <option value="blue">Blue</option>
-          <option value="green">Green</option>
-          <option value="rose">Rose</option>
-          <option value="amber">Amber</option>
-          <option value="teal">Teal</option>
-        </select>
-      </div>
-      <div class="menu-sep"></div>
-      <div class="row">
-        <button class="t menu-btn" id="openCredits" type="button"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg> Credits</button>
-        <button class="t menu-btn" id="resetPrefsBtn" type="button">Reset</button>
+      <div class="brand-copy">
+        <div class="brand-row">
+          <h1>BootFrame Studio</h1>
+          <span class="web-tag">WEB</span>
+          <span id="xmasBadge" class="xmas-tag hid">WORKSHOP</span>
+        </div>
+        <small>KernelSU / Magisk module builder &middot; 100% in your browser</small>
       </div>
     </div>
 
-    <!-- Thin string of softly glowing warm workshop lights (visible only in Christmas mode) -->
-    <div class="xmas-lights" aria-hidden="true">
-      <svg viewBox="0 0 600 18" preserveAspectRatio="none">
-        <path class="wire" d="M0,2 Q37.5,11 75,3 T150,3 T225,3 T300,3 T375,3 T450,3 T525,3 T600,2"/>
-        <circle class="bulb b-gold" cx="38" cy="8.5" r="2.7"/>
-        <circle class="bulb b-berry" cx="112" cy="8.5" r="2.7"/>
-        <circle class="bulb b-cream" cx="188" cy="8.5" r="2.7"/>
-        <circle class="bulb b-gold" cx="262" cy="8.5" r="2.7"/>
-        <circle class="bulb b-pine" cx="338" cy="8.5" r="2.7"/>
-        <circle class="bulb b-berry" cx="412" cy="8.5" r="2.7"/>
-        <circle class="bulb b-gold" cx="488" cy="8.5" r="2.7"/>
-        <circle class="bulb b-cream" cx="562" cy="8.5" r="2.7"/>
-      </svg>
+    <div class="cmd-actions">
+      <div class="action-icons">
+        <button class="t icon-btn tree-btn" id="xmasBtn" type="button" title="Toggle Winter Night Workshop (Christmas theme)" aria-label="Toggle Christmas theme" aria-pressed="false">
+          <span class="tree-glyph" aria-hidden="true">&#x1F384;</span>
+        </button>
+
+        <div class="pop-wrap">
+          <button class="t icon-btn" id="menuBtn" type="button" title="Appearance &amp; settings" aria-label="Appearance and settings" aria-haspopup="true" aria-expanded="false" aria-controls="menu">
+            <svg class="ic" aria-hidden="true"><use href="#i-palette"/></svg>
+          </button>
+          <div class="menu hid" id="menu" role="dialog" aria-label="Appearance and tools">
+            <h3>Studio Appearance</h3>
+            <label for="theme">Theme</label>
+            <select id="theme" title="Theme">
+              <option value="auto">System Auto</option>
+              <option value="dark">Dark</option>
+              <option value="light">Light</option>
+              <option value="amoled">AMOLED Black</option>
+              <option value="christmas">Winter Night Workshop (Christmas)</option>
+              <option value="christmas-dark">Winter Night (Dark Pine)</option>
+            </select>
+            <label id="snowWrap" class="hid"><input type="checkbox" id="snowToggle" checked> Gentle crystal snowfall</label>
+            <div id="accentWrap">
+              <div class="field-label" id="accentLbl">Accent Seed</div>
+              <div class="swatches" id="swatches" role="radiogroup" aria-labelledby="accentLbl">
+                <button type="button" class="sw" data-a="violet" role="radio" aria-checked="true" aria-label="Violet accent" title="Violet"></button>
+                <button type="button" class="sw" data-a="blue" role="radio" aria-checked="false" aria-label="Blue accent" title="Blue"></button>
+                <button type="button" class="sw" data-a="green" role="radio" aria-checked="false" aria-label="Green accent" title="Green"></button>
+                <button type="button" class="sw" data-a="rose" role="radio" aria-checked="false" aria-label="Rose accent" title="Rose"></button>
+                <button type="button" class="sw" data-a="amber" role="radio" aria-checked="false" aria-label="Amber accent" title="Amber"></button>
+                <button type="button" class="sw" data-a="teal" role="radio" aria-checked="false" aria-label="Teal accent" title="Teal"></button>
+              </div>
+              <input type="hidden" id="accent" value="violet">
+            </div>
+            <div class="menu-sep"></div>
+            <div class="row">
+              <button class="t sm-btn" id="openCredits" type="button"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg> Credits</button>
+              <button class="t sm-btn" id="resetPrefsBtn" type="button">Reset</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <span class="bar-div" aria-hidden="true"></span>
+
+      <div class="build-group">
+        <button class="t hid" id="cancel" type="button">Cancel</button>
+        <button id="buildBtn" type="button" disabled title="Ctrl + Enter">Add a video first</button>
+      </div>
     </div>
+
+    <!-- Perfectly round, softly glowing fairy lights along the header bottom (Christmas mode only) -->
+    <div id="xmasLights" class="xmas-lights" aria-hidden="true"></div>
   </header>
 
-  <main id="workspace">
-    <section data-pane="media" aria-label="Media explorer and video sequence">
-      <div class="card">
-        <h2>Explorer <span id="exPath" class="mu"></span></h2>
-        <div class="row">
-          <button class="t" id="openDir" type="button"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg> Open folder</button>
-          <button class="t" id="upDir" type="button" disabled><svg class="ic" aria-hidden="true"><use href="#i-up"/></svg> Up</button>
-        </div>
-        <input id="exFilter" type="search" aria-label="Filter videos and ZIPs" placeholder="Filter videos &amp; ZIPs&hellip;" style="margin-top:8px">
-        <div id="subdirs" class="chips"></div>
-        <div id="exLoading" class="loading-row hid" aria-live="polite">
-          <svg class="ic spin-flake" aria-hidden="true"><use href="#i-snow"/></svg>
-          <span>Scanning folder&hellip;</span>
-        </div>
-        <div class="field-label">Folder videos (click to add)</div>
-        <div id="exVideos"></div>
-        <div class="field-label">Premade bootanimation.zip</div>
-        <div id="exBoot"></div>
-        <div class="field-label">Module template / donor ZIP</div>
-        <div id="exDonor"></div>
-        <div class="row" style="margin-top:8px">
-          <label class="btn t" style="margin:0;color:var(--tx)">+ Premade / donor ZIP<input id="bootIn" class="sr" type="file"></label>
-        </div>
-        <input id="dirIn" class="sr" type="file" webkitdirectory>
-        <p class="mu" id="exNote"></p>
+  <!-- 3-Pane Studio Workspace (adapts cleanly to tablet & mobile) -->
+  <main id="workspace" class="studio-grid">
+    <!-- LEFT PANE: MEDIA EXPLORER & SEQUENCE -->
+    <section class="pane" data-pane="media" aria-label="Media explorer and video sequence">
+      <div class="pane-head">
+        <span class="pane-kicker">01 &middot; Media &amp; Sequence</span>
+        <span id="cnt" class="pill">0 / 3</span>
       </div>
-
-      <div class="card hid" id="premCard">
-        <h2>Premade ZIP <span class="pill">locked</span></h2>
-        <p id="premInfo" class="mu"></p>
-        <p class="mu">Video clips and encoding are disabled. The ZIP goes into the module's media folder with no re-encoding.</p>
-        <button class="t" id="premClear" type="button">Remove premade ZIP</button>
-      </div>
-
-      <div class="card" id="clipsCard">
-        <h2>Video sequence <span id="cnt">0 / 3</span></h2>
-        <div class="drop" id="drop">
-          Drop videos (max 3), a premade bootanimation.zip or a donor ZIP<br><br>
-          <label class="btn t" style="margin:0;color:var(--tx)">+ Choose video<input id="file" class="sr" type="file" accept="video/*,.mp4,.mkv,.mov,.webm,.m4v,.avi,.3gp,.ts,.flv" multiple></label>
+      <div class="pane-scroll">
+        <div class="card">
+          <h2>Explorer <span id="exPath" class="mu"></span></h2>
+          <div class="row">
+            <button class="t sm-btn" id="openDir" type="button"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg> Open folder</button>
+            <button class="t sm-btn" id="upDir" type="button" disabled><svg class="ic" aria-hidden="true"><use href="#i-up"/></svg> Up</button>
+          </div>
+          <input id="exFilter" type="search" aria-label="Filter videos and ZIPs" placeholder="Filter videos &amp; ZIPs&hellip;" style="margin-top:8px">
+          <div id="subdirs" class="chips"></div>
+          <div id="exLoading" class="loading-row hid" aria-live="polite">
+            <svg class="ic spin-flake" aria-hidden="true"><use href="#i-snow"/></svg>
+            <span>Scanning folder&hellip;</span>
+          </div>
+          <div class="field-label">Folder videos (click to add)</div>
+          <div id="exVideos"></div>
+          <div class="field-label">Premade bootanimation.zip</div>
+          <div id="exBoot"></div>
+          <div class="field-label">Module template / donor ZIP</div>
+          <div id="exDonor"></div>
+          <div class="row" style="margin-top:8px">
+            <label class="btn t sm-btn" style="margin:0;color:var(--tx)">+ Premade / donor ZIP<input id="bootIn" class="sr" type="file"></label>
+          </div>
+          <input id="dirIn" class="sr" type="file" webkitdirectory>
+          <p class="mu" id="exNote" style="margin:8px 0 0"></p>
         </div>
-        <div id="list"></div>
-        <p class="mu">Playback order is automatic: Intro <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg> Video <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg> Loop (only one loop).</p>
-      </div>
 
-      <div class="card hid" id="ed">
-        <h2>Clip settings <span id="edName"></span></h2>
-        <label for="role">Role</label>
-        <select id="role">
-          <option value="intro">Intro</option>
-          <option value="video">Video</option>
-          <option value="loop">Loop</option>
-        </select>
-        <div class="row">
-          <div><label for="start">Start offset (s)</label><input id="start" type="number" min="0" step="0.1" value="0"></div>
-          <div><label for="len">Length (s, 1&ndash;30)</label><input id="len" type="number" min="1" max="30" step="1" value="6"></div>
+        <div class="card hid" id="premCard">
+          <h2>Premade ZIP <span class="pill">locked</span></h2>
+          <p id="premInfo" class="mu"></p>
+          <p class="mu">Video clips and encoding are disabled. The ZIP goes straight into the module's media folder with no re-encoding.</p>
+          <button class="t sm-btn" id="premClear" type="button">Remove premade ZIP</button>
         </div>
-        <div class="row">
-          <div><label for="count">Play count</label><input id="count" type="number" min="1" max="10" value="1"></div>
-          <div><label for="pause">Pause after (frames)</label><input id="pause" type="number" min="0" max="120" value="0"></div>
+
+        <div class="card" id="clipsCard">
+          <h2>Video sequence <span class="mu">Intro &rarr; Video &rarr; Loop</span></h2>
+          <div class="drop" id="drop">
+            <p class="drop-title">Drop up to 3 videos, a premade ZIP, or a donor module</p>
+            <label class="btn t sm-btn" style="margin:0;color:var(--tx)">+ Choose video<input id="file" class="sr" type="file" accept="video/*,.mp4,.mkv,.mov,.webm,.m4v,.avi,.3gp,.ts,.flv" multiple></label>
+          </div>
+          <div id="list"></div>
         </div>
-        <div id="typeWrap" class="hid">
-          <label for="ptype">Directive (custom)</label>
-          <select id="ptype">
-            <option value="p">p (interruptible)</option>
-            <option value="c">c (play fully)</option>
+
+        <div class="card hid" id="ed">
+          <h2>Clip settings <span id="edName"></span></h2>
+          <label for="role">Role</label>
+          <select id="role">
+            <option value="intro">Intro</option>
+            <option value="video">Video</option>
+            <option value="loop">Loop</option>
           </select>
-        </div>
-        <label><input type="checkbox" id="pad"> Hold last frame if clip is shorter</label>
-        <div id="splitWrap" class="hid">
-          <label><input type="checkbox" id="split"> Split into intro (part0) + loop (part1)</label>
-          <label for="introLen">Intro length (s)</label>
-          <input id="introLen" type="number" min="1" value="3">
+          <div class="row">
+            <div><label for="start">Start offset (s)</label><input id="start" type="number" min="0" step="0.1" value="0"></div>
+            <div><label for="len">Length (s, 1&ndash;30)</label><input id="len" type="number" min="1" max="30" step="1" value="6"></div>
+          </div>
+          <div class="row">
+            <div><label for="count">Play count</label><input id="count" type="number" min="1" max="10" value="1"></div>
+            <div><label for="pause">Pause after (frames)</label><input id="pause" type="number" min="0" max="120" value="0"></div>
+          </div>
+          <div id="typeWrap" class="hid">
+            <label for="ptype">Directive (custom)</label>
+            <select id="ptype">
+              <option value="p">p (interruptible)</option>
+              <option value="c">c (play fully)</option>
+            </select>
+          </div>
+          <label><input type="checkbox" id="pad"> Hold last frame if clip is shorter</label>
+          <div id="splitWrap" class="hid">
+            <label><input type="checkbox" id="split"> Split into intro (part0) + loop (part1)</label>
+            <label for="introLen">Intro length (s)</label>
+            <input id="introLen" type="number" min="1" value="3">
+          </div>
         </div>
       </div>
     </section>
 
-    <section class="stage" data-pane="preview" aria-label="Live preview and build console">
-      <div class="card" style="width:100%">
-        <h2>Live preview <span id="dim"></span></h2>
-        <div class="stage">
-          <div class="phone" id="phone">
-            <div class="cut" id="cutEl"></div>
-            <video id="pv" muted playsinline></video>
-            <img id="pi" class="hid" alt="Premade frame">
-            <!-- Empty preview state: cosy snowman in Christmas mode, clean text otherwise -->
-            <div id="previewEmpty" class="preview-empty" aria-hidden="true">
-              <svg class="snowman-art" viewBox="0 0 64 64"><use href="#i-snowman"/></svg>
-              <span class="empty-caption">Nothing here yet</span>
-              <small class="empty-sub">Add a video or bootanimation.zip</small>
+    <!-- CENTER PANE: STUDIO PREVIEW STAGE & BUILD CONSOLE -->
+    <section class="pane" data-pane="preview" aria-label="Live preview and build console">
+      <div class="pane-head">
+        <span class="pane-kicker">02 &middot; Stage &amp; Console</span>
+        <span id="dim" class="mu mono">720&times;1600 &middot; 30 FPS</span>
+      </div>
+      <div class="pane-scroll">
+        <div class="card stage-card">
+          <div class="studio-canvas">
+            <div class="phone-shell">
+              <span class="hw vol-up" aria-hidden="true"></span>
+              <span class="hw vol-dn" aria-hidden="true"></span>
+              <span class="hw pwr" aria-hidden="true"></span>
+              <div class="phone" id="phone">
+                <div class="cut" id="cutEl"></div>
+                <video id="pv" muted playsinline></video>
+                <img id="pi" class="hid" alt="Premade frame">
+                <!-- Single clean empty state: cosy snowman in Christmas mode -->
+                <div id="previewEmpty" class="preview-empty" aria-hidden="true">
+                  <svg class="snowman-art" viewBox="0 0 64 64"><use href="#i-snowman"/></svg>
+                  <span class="empty-caption">Nothing here yet</span>
+                  <small class="empty-sub">Drop a video or bootanimation.zip</small>
+                </div>
+              </div>
             </div>
           </div>
 
-          <div id="tlWrap" class="tl-wrap disabled" style="width:100%">
+          <div id="tlWrap" class="tl-wrap disabled">
             <div id="tlTrack" class="tl-track" role="slider" aria-label="Preview timeline" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0" title="Click or drag to seek">
               <div id="tlWin" class="tl-win"></div>
               <div id="tlFill" class="tl-fill"></div>
@@ -257,7 +276,7 @@
             </div>
           </div>
 
-          <div class="transport-row" style="width:100%">
+          <div class="transport-bar">
             <select id="cut" aria-label="Display cutout">
               <option value="waterdrop">Waterdrop</option>
               <option value="punch">Center punch</option>
@@ -265,150 +284,157 @@
               <option value="pill">Dual pill</option>
               <option value="none">No cutout</option>
             </select>
-            <button class="t" id="play" type="button" disabled title="Play / pause clip (Space)"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg> Play</button>
-            <button class="t" id="playSeq" type="button" disabled title="Preview full boot sequence (P)"><svg class="ic" aria-hidden="true"><use href="#i-loop"/></svg> Boot</button>
-            <button class="t" id="setStartBtn" type="button" disabled title="Set start offset to playhead (I)"><svg class="ic" aria-hidden="true"><use href="#i-mark"/></svg> Mark In</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="card" style="width:100%">
-        <h2>
-          Build console
-          <span class="console-actions">
-            <button class="t mini" id="copyLogBtn" type="button" title="Copy logs" aria-label="Copy build logs"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg></button>
-            <button class="t mini" id="clearLogBtn" type="button" title="Clear logs" aria-label="Clear build logs"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg></button>
-          </span>
-        </h2>
-        <div class="bar" id="pbWrap" role="progressbar" aria-label="Build progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="pb"></i></div>
-        <div class="stage-status">
-          <svg id="buildFlake" class="ic spin-flake hid" aria-hidden="true"><use href="#i-snow"/></svg>
-          <span id="stage" class="mu" aria-live="polite">Idle</span>
-        </div>
-        <div id="log" role="log" aria-live="polite" aria-relevant="additions"></div>
-
-        <!-- Plain, clear error banner (distinct neutral/amber styling — never mimics berry-red buttons) -->
-        <div id="errBanner" class="err-box hid" role="alert">
-          <svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>
-          <span id="errMsg"></span>
-        </div>
-
-        <div id="res" class="hid">
-          <!-- Success Banner with Gift Box that pops open -->
-          <div id="successBanner" class="success-banner" role="status">
-            <div id="giftBox" class="gift-box" aria-hidden="true">
-              <svg viewBox="0 0 48 48">
-                <g class="gift-sparkles">
-                  <circle cx="12" cy="8" r="2" fill="#d4a238"/>
-                  <circle cx="24" cy="4" r="2.2" fill="#9e2537"/>
-                  <circle cx="36" cy="8" r="2" fill="#d4a238"/>
-                </g>
-                <g class="gift-lid">
-                  <rect x="7" y="15" width="34" height="7" rx="2.5" fill="#9e2537"/>
-                  <rect x="21" y="15" width="6" height="7" fill="#e5b94c"/>
-                  <path d="M24 15 C18 8, 12 10, 15 15 M24 15 C30 8, 36 10, 33 15" fill="none" stroke="#e5b94c" stroke-width="2.6" stroke-linecap="round"/>
-                </g>
-                <g class="gift-body">
-                  <rect x="10" y="23" width="28" height="20" rx="3" fill="#174535"/>
-                  <rect x="21" y="23" width="6" height="20" fill="#e5b94c"/>
-                  <rect x="10" y="30" width="28" height="4" fill="#e5b94c" opacity="0.85"/>
-                </g>
-              </svg>
-            </div>
-            <div class="success-copy">
-              <strong>Module wrapped &amp; verified!</strong>
-              <small id="successSub" class="mu">Ready to flash in KernelSU / Magisk / APatch</small>
+            <div class="transport-btns">
+              <button class="t sm-btn" id="play" type="button" disabled title="Play / pause clip (Space)"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg> Play</button>
+              <button class="t sm-btn" id="playSeq" type="button" disabled title="Preview full boot sequence (P)"><svg class="ic" aria-hidden="true"><use href="#i-loop"/></svg> Boot</button>
+              <button class="t sm-btn" id="setStartBtn" type="button" disabled title="Set start offset to playhead (I)"><svg class="ic" aria-hidden="true"><use href="#i-mark"/></svg> Mark In</button>
             </div>
           </div>
-          <pre id="resTxt"></pre>
-          <div class="row" style="margin-top:10px">
-            <a id="dl" class="btn" href="#">Download module ZIP</a>
-            <button class="t" id="copyShaBtn" type="button"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg> Copy SHA</button>
+        </div>
+
+        <div class="card">
+          <h2>
+            Build console
+            <span class="console-actions">
+              <button class="t mini" id="copyLogBtn" type="button" title="Copy logs" aria-label="Copy build logs"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg></button>
+              <button class="t mini" id="clearLogBtn" type="button" title="Clear logs" aria-label="Clear build logs"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg></button>
+            </span>
+          </h2>
+          <div class="bar" id="pbWrap" role="progressbar" aria-label="Build progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="pb"></i></div>
+          <div class="stage-status">
+            <svg id="buildFlake" class="ic spin-flake hid" aria-hidden="true"><use href="#i-snow"/></svg>
+            <span id="stage" class="mu" aria-live="polite">Ready to build</span>
+          </div>
+          <div id="log" role="log" aria-live="polite" aria-relevant="additions"></div>
+
+          <!-- Plain, clear error banner (distinct neutral/amber styling — never mimics berry-red buttons) -->
+          <div id="errBanner" class="err-box hid" role="alert">
+            <svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>
+            <span id="errMsg"></span>
+          </div>
+
+          <div id="res" class="hid">
+            <div id="successBanner" class="success-banner" role="status">
+              <div id="giftBox" class="gift-box" aria-hidden="true">
+                <svg viewBox="0 0 48 48">
+                  <g class="gift-sparkles">
+                    <circle cx="11" cy="8" r="2" fill="#e6be5c"/>
+                    <circle cx="24" cy="4" r="2.2" fill="#9e2336"/>
+                    <circle cx="37" cy="8" r="2" fill="#e6be5c"/>
+                  </g>
+                  <g class="gift-lid">
+                    <rect x="7" y="15" width="34" height="7" rx="2.5" fill="#9e2336"/>
+                    <rect x="21" y="15" width="6" height="7" fill="#e6be5c"/>
+                    <path d="M24 15 C18 8, 12 10, 15 15 M24 15 C30 8, 36 10, 33 15" fill="none" stroke="#e6be5c" stroke-width="2.5" stroke-linecap="round"/>
+                  </g>
+                  <g class="gift-body">
+                    <rect x="10" y="23" width="28" height="20" rx="3" fill="#133528"/>
+                    <rect x="21" y="23" width="6" height="20" fill="#e6be5c"/>
+                    <rect x="10" y="30" width="28" height="4" fill="#e6be5c" opacity="0.85"/>
+                  </g>
+                </svg>
+              </div>
+              <div class="success-copy">
+                <strong>Module wrapped &amp; verified!</strong>
+                <small id="successSub" class="mu">Ready to flash in KernelSU / Magisk / APatch</small>
+              </div>
+            </div>
+            <pre id="resTxt"></pre>
+            <div class="row" style="margin-top:10px">
+              <a id="dl" class="btn" href="#">Download module ZIP</a>
+              <button class="t" id="copyShaBtn" type="button"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg> Copy SHA</button>
+            </div>
           </div>
         </div>
       </div>
     </section>
 
-    <section data-pane="settings" aria-label="Output and module settings">
-      <div class="card">
-        <h2>desc.txt <span id="frames">0 frames</span></h2>
-        <label class="tw" for="tpl">Template</label>
-        <select id="tpl" class="tw">
-          <option value="standard">Standard (p)</option>
-          <option value="complete_intro">Complete intro (c + p)</option>
-          <option value="complete_all">Complete intro &amp; video (c + c + p)</option>
-          <option value="custom">Custom per clip</option>
-        </select>
-        <pre id="desc"></pre>
+    <!-- RIGHT PANE: DESC.TXT, CANVAS & MODULE SETTINGS -->
+    <section class="pane" data-pane="settings" aria-label="Output and module settings">
+      <div class="pane-head">
+        <span class="pane-kicker">03 &middot; Output &amp; Module</span>
+        <span id="estSize" class="mu mono">~0 MB est.</span>
       </div>
-
-      <div class="card" id="canvasCard">
-        <h2>Canvas &amp; encoding <span id="estSize" class="mu mono">~0 MB est.</span></h2>
-        <label for="preset">Preset</label>
-        <select id="preset">
-          <option value="720x1600">720&times;1600</option>
-          <option value="1080x2400">1080&times;2400</option>
-          <option value="1080x2424">1080&times;2424</option>
-          <option value="1080x1920">1080&times;1920</option>
-          <option value="1440x3120">1440&times;3120</option>
-          <option value="custom">Custom dimensions</option>
-        </select>
-        <div class="row">
-          <div><label for="w">Width</label><input id="w" type="number" value="720" min="240" max="2160" step="2"></div>
-          <div><label for="h">Height</label><input id="h" type="number" value="1600" min="240" max="3840" step="2"></div>
-          <div><label for="fps">FPS</label><input id="fps" type="number" value="30" min="15" max="60"></div>
+      <div class="pane-scroll">
+        <div class="card">
+          <h2>desc.txt <span id="frames">0 frames</span></h2>
+          <label class="tw" for="tpl">Template</label>
+          <select id="tpl" class="tw">
+            <option value="standard">Standard (p)</option>
+            <option value="complete_intro">Complete intro (c + p)</option>
+            <option value="complete_all">Complete intro &amp; video (c + c + p)</option>
+            <option value="custom">Custom per clip</option>
+          </select>
+          <pre id="desc"></pre>
         </div>
-        <div class="row">
-          <div>
-            <label for="scale">Scaling</label>
-            <select id="scale">
-              <option value="crop">Crop</option>
-              <option value="fit">Fit</option>
-              <option value="stretch">Fill</option>
-            </select>
+
+        <div class="card" id="canvasCard">
+          <h2>Canvas &amp; encoding</h2>
+          <label for="preset">Resolution preset</label>
+          <select id="preset">
+            <option value="720x1600">720&times;1600 (HD+)</option>
+            <option value="1080x2400">1080&times;2400 (FHD+)</option>
+            <option value="1080x2424">1080&times;2424 (Compact FHD+)</option>
+            <option value="1080x1920">1080&times;1920 (Classic 16:9)</option>
+            <option value="1440x3120">1440&times;3120 (QHD+ Ultra)</option>
+            <option value="custom">Custom dimensions</option>
+          </select>
+          <div class="row">
+            <div><label for="w">Width</label><input id="w" type="number" value="720" min="240" max="2160" step="2"></div>
+            <div><label for="h">Height</label><input id="h" type="number" value="1600" min="240" max="3840" step="2"></div>
+            <div><label for="fps">FPS</label><input id="fps" type="number" value="30" min="15" max="60"></div>
           </div>
-          <div>
-            <label for="fmt">Format</label>
-            <select id="fmt">
-              <option value="png">PNG (lossless)</option>
-              <option value="jpg">JPG (compact)</option>
-            </select>
+
+          <div class="field-label" id="scaleLbl">Aspect scaling</div>
+          <div class="seg" id="scaleSeg" role="radiogroup" aria-labelledby="scaleLbl">
+            <button type="button" data-v="crop" role="radio" aria-checked="true" class="on">Crop</button>
+            <button type="button" data-v="fit" role="radio" aria-checked="false">Fit</button>
+            <button type="button" data-v="stretch" role="radio" aria-checked="false">Fill</button>
           </div>
-        </div>
-        <div id="qWrap" class="hid">
-          <label for="q">JPG quality (2 sharpest &ndash; 8 smallest)</label>
-          <input id="q" type="number" min="2" max="8" value="3">
-        </div>
-        <p class="mu">Tip: PNG at high resolution uses lots of RAM. Use JPG or a lower FPS for long clips.</p>
-      </div>
+          <input type="hidden" id="scale" value="crop">
 
-      <div class="card">
-        <h2>Module</h2>
-        <p class="mu" id="donorNote">Template: built-in KernelSU / Magisk</p>
-        <label for="media">Target partition</label>
-        <select id="media">
-          <option value="system/product/media">system/product/media</option>
-          <option value="system/media">system/media</option>
-          <option value="system/system_ext/media">system/system_ext/media</option>
-        </select>
-        <label><input type="checkbox" id="dark" checked> Include bootanimation-dark.zip</label>
-        <label for="oname">Output filename</label>
-        <input id="oname" value="Custom_BootAnimation_KSU.zip">
-        <div class="row">
-          <div><label for="pid">Module ID</label><input id="pid" value="custom_bootanim"></div>
-          <div><label for="pauth">Author</label><input id="pauth" value="Custom"></div>
-        </div>
-        <label for="pname">Name</label>
-        <input id="pname" value="Custom Boot Animation">
-        <div class="row">
-          <div><label for="pver">Version</label><input id="pver" value="v1.0"></div>
-          <div><label for="pcode">Version code</label><input id="pcode" type="number" value="1" min="1"></div>
-        </div>
-        <label for="pdesc">Description</label>
-        <input id="pdesc" value="Custom KernelSU / Magisk boot animation module">
-      </div>
+          <div class="field-label" id="fmtLbl">Frame format</div>
+          <div class="seg" id="fmtSeg" role="radiogroup" aria-labelledby="fmtLbl">
+            <button type="button" data-v="png" role="radio" aria-checked="true" class="on">.PNG Lossless</button>
+            <button type="button" data-v="jpg" role="radio" aria-checked="false">.JPG Compact</button>
+          </div>
+          <input type="hidden" id="fmt" value="png">
 
-      <p class="mu">Flash at your own risk: back up first. BootFrame Studio by @mgxarnab &middot; browser port by Cyber (@CYBER6756) (GPL-3.0). <button class="link-btn" id="openCreditsFoot" type="button">Credits</button></p>
+          <div id="qWrap" class="hid">
+            <label for="q">JPG quality (2 sharpest &ndash; 8 smallest)</label>
+            <input id="q" type="number" min="2" max="8" value="3">
+          </div>
+          <p class="mu" style="margin:8px 0 0">Tip: PNG at high resolution uses more browser RAM. Use JPG or 24&ndash;30 FPS for long clips on mobile.</p>
+        </div>
+
+        <div class="card">
+          <h2>Module</h2>
+          <p class="mu" id="donorNote" style="margin:0 0 4px">Template: built-in KernelSU / Magisk</p>
+          <label for="media">Target partition</label>
+          <select id="media">
+            <option value="system/product/media">system/product/media</option>
+            <option value="system/media">system/media</option>
+            <option value="system/system_ext/media">system/system_ext/media</option>
+          </select>
+          <label><input type="checkbox" id="dark" checked> Include bootanimation-dark.zip</label>
+          <label for="oname">Output filename</label>
+          <input id="oname" value="Custom_BootAnimation_KSU.zip">
+          <div class="row">
+            <div><label for="pid">Module ID</label><input id="pid" value="custom_bootanim"></div>
+            <div><label for="pauth">Author</label><input id="pauth" value="Custom"></div>
+          </div>
+          <label for="pname">Name</label>
+          <input id="pname" value="Custom Boot Animation">
+          <div class="row">
+            <div><label for="pver">Version</label><input id="pver" value="v1.0"></div>
+            <div><label for="pcode">Version code</label><input id="pcode" type="number" value="1" min="1"></div>
+          </div>
+          <label for="pdesc">Description</label>
+          <input id="pdesc" value="Custom KernelSU / Magisk boot animation module">
+        </div>
+
+        <p class="mu" style="margin:2px 4px 12px">Flash at your own risk: back up first. BootFrame Studio by @mgxarnab &middot; browser port by Cyber (@CYBER6756) (GPL-3.0). <button class="link-btn" id="openCreditsFoot" type="button">Credits</button></p>
+      </div>
     </section>
   </main>
 
@@ -422,7 +448,7 @@
     <div class="credits-head">
       <h2 id="creditsTitle">
         <span class="logo" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg></span>
-        <span>Credits<small>BootFrame Studio &middot; Web Edition v1.3.0</small></span>
+        <span>Credits<small>BootFrame Studio &middot; Web Edition v1.4.0</small></span>
       </h2>
       <button class="t" id="closeCredits" type="button"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg> Back to studio</button>
     </div>
