@@ -88,7 +88,7 @@ BootFrame-Studio/
 
 ## Changelog
 
-### Desktop Edition `v3.0.0` — BootFrame Studio, Windows Support & Christmas Theme
+### Desktop Edition `v3.0.1` — BootFrame Studio, Windows Support & Christmas Theme
 - **Renamed to BootFrame Studio:** Platform-neutral rebrand with clean `src/` + `scripts/` + `ui/` + `docs/` + `tests/` structure and non-destructive v2.x settings/cache migration.
 - **Christmas Theme:** Toggleable **Festive Pine** and **Winter Snow** palettes via the topbar snowflake button, candy-cane build bar, WCAG AA contrast, and optional click-through snowfall (silent, `prefers-reduced-motion` aware).
 - **Windows 10/11 & Multi-Distro Linux:** Added Windows PowerShell + batch scripts and multi-distro Linux setup (`winget`/portable FFmpeg + `apt`/`dnf`/`pacman`/`zypper`).
